@@ -193,8 +193,11 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
   return { action: finalAction, next_step: clip(step), visit_at: visit, evidence: ev, suggest_stage: stage };
 }
 
-// Chris's last message promises something he has not sent yet.
-const PROMISE = /\b(i'?ll|i will|i'?m going to|we'?ll|we will|will (send|get|have|put|follow)|sending (you|over)|to follow)\b/i;
+// Chris's last message promises something he has not sent yet. The apostrophe
+// in "we'll" is required ("I'll" may still be typed "Ill"): without it "well" matched, so a bid that
+// said "dry well" (CJ Rhone, 2026-11-30) read as a promise and the card kept
+// telling Chris to send the quote he had just sent.
+export const PROMISE = /\b(i['\u2019]?ll|i will|i['\u2019]?m going to|we['\u2019]ll|we will|will (send|get|have|put|follow)|sending (you|over)|to follow)\b/i;
 const OWED_BY_CHRIS: NextAction[] = ["reply", "estimate", "call_back"];
 
 /**
