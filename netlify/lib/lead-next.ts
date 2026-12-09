@@ -89,10 +89,14 @@ function nearestWithWeekday(wd: number, near: Date, now: Date): Date | null {
 
 /** "Fri Dec 12" when Friday is Dec 11 becomes "Fri Dec 11": the weekday is what was agreed. */
 export function fixWeekdayDates(text: string, now = new Date()): string {
-  const year = seattleDay(now).getUTCFullYear();
+  const today = seattleDay(now);
   return text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)([a-z]*),? (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)([a-z]*\.?) (\d{1,2})\b/g, (all, wd, wdRest, mon, monRest, day) => {
     const w = WEEKDAYS.indexOf(wd.toLowerCase());
-    const stated = new Date(Date.UTC(year, MONTHS.indexOf(mon.toLowerCase()), Number(day)));
+    // The year that puts the date nearest today: "Fri Jan 1" read on Dec 30 is next year's.
+    const y = today.getUTCFullYear();
+    const stated = [y - 1, y, y + 1]
+      .map((yr) => new Date(Date.UTC(yr, MONTHS.indexOf(mon.toLowerCase()), Number(day))))
+      .reduce((a, b) => (Math.abs(b.getTime() - today.getTime()) < Math.abs(a.getTime() - today.getTime()) ? b : a));
     if (stated.getUTCDay() === w) return all;
     const fixed = nearestWithWeekday(w, stated, now);
     if (!fixed || Math.abs(fixed.getTime() - stated.getTime()) > 3 * DAY_MS) return all;
@@ -237,13 +241,19 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
   // The weekday a person wrote beats the date the model worked out: "Friday at
   // 5 o'clock" saved as Saturday Dec 12 (Lance Hammer, 2026-12-09).
   const evText = typeof p.evidence === "string" ? p.evidence.toLowerCase() : "";
-  const named = WEEKDAYS.map((w, i) => (new RegExp(`\\b${w}`).test(evText) ? i : -1)).filter((i) => i >= 0);
+  // Whole weekday words only: "friend" is not Friday.
+  const WEEKDAY_WORDS = [/\bsun(day)?\b/, /\bmon(day)?\b/, /\btue(s|sday)?\b/, /\bwed(nesday)?\b/, /\bthu(r|rs|rsday)?\b/, /\bfri(day)?\b/, /\bsat(urday)?\b/];
+  const named = WEEKDAY_WORDS.map((re, i) => (re.test(evText) ? i : -1)).filter((i) => i >= 0);
   if (visit && named.length === 1) {
     const local = new Date(new Date(visit).getTime() + seattleOffsetMinutes(new Date(visit)) * 60_000);
     const day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
     if (day.getUTCDay() !== named[0]) {
       const fixed = nearestWithWeekday(named[0], day, now);
-      if (fixed && Math.abs(fixed.getTime() - day.getTime()) <= 3 * DAY_MS) visit = new Date(new Date(visit).getTime() + (fixed.getTime() - day.getTime())).toISOString();
+      if (fixed && Math.abs(fixed.getTime() - day.getTime()) <= 3 * DAY_MS) {
+        // Same clock time on the corrected day, with that day's own offset (daylight saving).
+        const asUtc = Date.UTC(fixed.getUTCFullYear(), fixed.getUTCMonth(), fixed.getUTCDate(), local.getUTCHours(), local.getUTCMinutes());
+        visit = new Date(asUtc - seattleOffsetMinutes(new Date(asUtc)) * 60_000).toISOString();
+      }
     }
   }
   const ev = typeof p.evidence === "string" && p.evidence.trim() && norm(text).includes(norm(p.evidence)) ? p.evidence.trim().slice(0, 160) : null;

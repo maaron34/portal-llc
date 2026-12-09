@@ -32,4 +32,29 @@ describe("visit dates follow the weekday people wrote (Lance Hammer, Diane Smith
     expect(out?.visit_at).toBe("2026-12-12T01:00:00.000Z"); // Fri Dec 11, 5pm Seattle
     expect(out?.next_step).toBe("Visit Fri Dec 11 at 5pm.");
   });
+
+  it("does not read 'friend' as Friday", () => {
+    const text = "Tomorrow at 5pm works for my friend";
+    const out = parseNext(
+      { action: "visit_booked", next_step: "Visit Thu Dec 10 at 5pm.", visit_at: "2026-12-10T17:00", evidence: "Tomorrow at 5pm works for my friend", suggest_stage: null },
+      text,
+      NOW
+    );
+    expect(out?.visit_at).toBe("2026-12-11T01:00:00.000Z"); // Thu Dec 10, 5pm Seattle, unchanged
+  });
+
+  it("keeps the clock time across a daylight-saving change", () => {
+    const now = new Date("2026-03-04T18:00:00Z"); // Wed Mar 4
+    const out = parseNext(
+      { action: "visit_booked", next_step: "Visit Sat Mar 8 at 5pm.", visit_at: "2026-03-07T17:00", evidence: "Sunday at 5pm", suggest_stage: null },
+      "Sunday at 5pm",
+      now
+    );
+    expect(out?.visit_at).toBe("2026-03-09T00:00:00.000Z"); // Sun Mar 8, 5pm PDT
+  });
+
+  it("reads January dates in late December as next year", () => {
+    const now = new Date("2026-12-30T18:00:00Z");
+    expect(fixWeekdayDates("Visit Fri Jan 2.", now)).toBe("Visit Fri Jan 1.");
+  });
 });
