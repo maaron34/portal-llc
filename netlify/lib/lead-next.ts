@@ -52,10 +52,60 @@ export const MAX_MESSAGES = 8;
 const seattle = (iso: string): string =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
+const DAY_MS = 86_400_000;
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** A Seattle calendar day as a plain UTC midnight (so date maths ignores daylight saving). */
+function seattleDay(t: Date): Date {
+  const [y, m, d] = t.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+const dayLabel = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+
+/**
+ * Weekday-and-date pairs the model can copy instead of working out. The card
+ * writer put "Fri Dec 12" on a Friday visit when Friday was Dec 11, and
+ * "Thursday Dec 12" when Thursday was Dec 10 (Lance Hammer, Diane Smith, 2026-12-09).
+ */
+export function calendarLine(now = new Date()): string {
+  const today = seattleDay(now).getTime();
+  const days: string[] = [];
+  for (let i = -7; i <= 21; i++) days.push((i === 0 ? "TODAY " : "") + dayLabel(new Date(today + i * DAY_MS)));
+  return `Calendar (Seattle): ${days.join(", ")}`;
+}
+
+/** The day in the calendar window with this weekday, nearest to the date given. */
+function nearestWithWeekday(wd: number, near: Date, now: Date): Date | null {
+  const start = seattleDay(now).getTime() - 7 * DAY_MS;
+  let best: Date | null = null;
+  for (let i = 0; i <= 28; i++) {
+    const d = new Date(start + i * DAY_MS);
+    if (d.getUTCDay() !== wd) continue;
+    if (!best || Math.abs(d.getTime() - near.getTime()) < Math.abs(best.getTime() - near.getTime())) best = d;
+  }
+  return best;
+}
+
+/** "Fri Dec 12" when Friday is Dec 11 becomes "Fri Dec 11": the weekday is what was agreed. */
+export function fixWeekdayDates(text: string, now = new Date()): string {
+  const year = seattleDay(now).getUTCFullYear();
+  return text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)([a-z]*),? (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)([a-z]*\.?) (\d{1,2})\b/g, (all, wd, wdRest, mon, monRest, day) => {
+    const w = WEEKDAYS.indexOf(wd.toLowerCase());
+    const stated = new Date(Date.UTC(year, MONTHS.indexOf(mon.toLowerCase()), Number(day)));
+    if (stated.getUTCDay() === w) return all;
+    const fixed = nearestWithWeekday(w, stated, now);
+    if (!fixed || Math.abs(fixed.getTime() - stated.getTime()) > 3 * DAY_MS) return all;
+    const [, m2, d2] = dayLabel(fixed).split(/,? /);
+    return `${wd}${wdRest} ${m2} ${d2}`;
+  });
+}
+
 /** The thread as the model reads it: oldest first, newest words only, dated in Seattle time. */
 export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw">, entries: CorrespondenceEntry[], now = new Date()): string {
   const lines: string[] = [];
   lines.push(`Today: ${seattle(now.toISOString())} (Seattle time)`);
+  lines.push(calendarLine(now));
   lines.push(`Lead: ${lead.name || "unknown"}, came in ${seattle(lead.created_at)}, CRM stage "${lead.stage}"`);
   const quoted = (lead.raw?.quoted_estimate as { summary?: unknown } | undefined)?.summary;
   if (typeof quoted === "string") lines.push(`Price Chris quoted: ${quoted}`);
@@ -116,7 +166,7 @@ action, exactly one:
 - "closed": nothing left to do: Chris declined the job, the customer said no or went elsewhere, or the job is finished AND paid in full.
 
 next_step: one plain sentence, 80 characters at most (hard limit), what Chris should know or do, with the specific detail. Examples: "Can meet Mon or Tue before 3pm. Book the site visit." "Asked you to call back about a retaining wall." "Waiting on photos of the stairs." "Deciding on the $14,000 shed pad quote." "Visit Fri Oct 30 at 4:30pm." Use the customer's details, not generic words. No em dashes.
-visit_at: only with "visit_booked": the agreed time in Seattle local time, resolved to a full date using the message dates and today's date. Never invent a time that is not written in the messages. Otherwise null.
+visit_at: only with "visit_booked": the agreed time in Seattle local time, resolved to a full date using the message dates and the Calendar line. Never invent a time that is not written in the messages. Otherwise null.
 If a customer offered times that have all passed, say so ("Offered times have passed. Ask for new ones.").
 evidence: the few words from one message your answer rests on, copied exactly (under 120 characters), or null. For "visit_booked" it must include the agreed time as written ("tomorrow around 4:30").
 suggest_stage: "signed" or "booked" when the messages show the job is agreed or underway (deposit, start date, pour) but the CRM stage is behind; "completed" when the messages show the work is finished; "lost" when Chris declined or the customer said no; else null.
@@ -127,6 +177,8 @@ Rules that are easy to get wrong:
 - "signed"/"booked" only when the customer accepted a price, signed, paid a deposit, or a work date is set.
 
 - When the last message is Chris's and it answers the customer (a price, an answer to their question, a question back to them), the action is "waiting", even if an older customer message asked something. Use "reply" or "estimate" only when the customer wrote after Chris, or Chris's last message promised something he has not sent yet ("I'll send the numbers tomorrow").
+
+- Take every weekday and date from the Calendar line. Never work out a weekday or date yourself. "Friday" in a message means the next Friday after that message's date, found in the Calendar line.
 
 Read the newest messages most carefully: a later message overrides an earlier one. If the last word is the customer's and asks for something, the action is Chris's. Never invent a date, time or price that is not in the messages.`;
 
@@ -182,6 +234,18 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
       if (t > now.getTime() - 30 * 86_400_000 && t < now.getTime() + 90 * 86_400_000) visit = new Date(t).toISOString();
     }
   }
+  // The weekday a person wrote beats the date the model worked out: "Friday at
+  // 5 o'clock" saved as Saturday Dec 12 (Lance Hammer, 2026-12-09).
+  const evText = typeof p.evidence === "string" ? p.evidence.toLowerCase() : "";
+  const named = WEEKDAYS.map((w, i) => (new RegExp(`\\b${w}`).test(evText) ? i : -1)).filter((i) => i >= 0);
+  if (visit && named.length === 1) {
+    const local = new Date(new Date(visit).getTime() + seattleOffsetMinutes(new Date(visit)) * 60_000);
+    const day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
+    if (day.getUTCDay() !== named[0]) {
+      const fixed = nearestWithWeekday(named[0], day, now);
+      if (fixed && Math.abs(fixed.getTime() - day.getTime()) <= 3 * DAY_MS) visit = new Date(new Date(visit).getTime() + (fixed.getTime() - day.getTime())).toISOString();
+    }
+  }
   const ev = typeof p.evidence === "string" && p.evidence.trim() && norm(text).includes(norm(p.evidence)) ? p.evidence.trim().slice(0, 160) : null;
   // A booked visit needs its time written in the thread, quoted as evidence; the
   // model put "2pm" on a visit nobody had set (Paolina, 2026-10-30).
@@ -190,7 +254,7 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
   // "Booked" without a date it can show is only a visit being arranged.
   const finalAction: NextAction = action === "visit_booked" && !visit ? "schedule" : action;
   const stage = STAGE_HINTS.find((s) => s === p.suggest_stage) ?? null;
-  return { action: finalAction, next_step: clip(step), visit_at: visit, evidence: ev, suggest_stage: stage };
+  return { action: finalAction, next_step: clip(fixWeekdayDates(step, now)), visit_at: visit, evidence: ev, suggest_stage: stage };
 }
 
 // Chris's last message promises something he has not sent yet. The apostrophe
