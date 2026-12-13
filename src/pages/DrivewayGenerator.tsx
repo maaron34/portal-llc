@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUSINESS } from "../data/content";
 import { track } from "../lib/analytics";
-import { attributionPayload } from "../lib/attribution";
+import { attributionAnalytics, attributionPayload } from "../lib/attribution";
 import { submitLead } from "../lib/lead-capture";
 import { isUsPhone } from "../lib/lead-fields";
 import { PHOTO_MESSAGES, preparePhoto, type PreparedPhoto } from "../lib/driveway-photo";
@@ -347,7 +347,9 @@ export default function DrivewayGenerator() {
       if (!lead.ok) return setError(lead.error || `Something went wrong. Please call us at ${BUSINESS.phone}.`);
       // No ad pixel counts this as a lead (Michael, 2026-11-24): many people here only want a picture,
       // and the ads would start looking for more of them.
-      track("driveway_generator_lead", { job_type: jobType });
+      track("driveway_generator_lead", { job_type: jobType, ...attributionAnalytics() });
+      // The same event the other forms send, so every form lead carries its source in PostHog.
+      track("lead_submitted", { form: "driveway_generator", project_type: jobType, ...attributionAnalytics() });
       if (!lead.id || !lead.upload_token) return setView("failed");
 
       // 2. The picture. The key makes a second tap or a re-send the same request, never a second picture.

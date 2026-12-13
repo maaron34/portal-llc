@@ -85,7 +85,10 @@ export type LeadPayload = {
   utm_term?: string;
   utm_content?: string;
   gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
   fbclid?: string;
+  oppref?: string;
   http_referrer?: string;
   landing_page?: string;
   channel?: string;

@@ -15,7 +15,7 @@ import { BUSINESS } from "../data/content";
 import { LANDING_PAGES } from "../data/landing-pages";
 import { track } from "../lib/analytics";
 import { trackOpenAILead } from "../lib/openai-pixel";
-import { attributionPayload } from "../lib/attribution";
+import { attributionAnalytics, attributionPayload } from "../lib/attribution";
 import { submitLead } from "../lib/lead-capture";
 import PhotoUpload from "../components/PhotoUpload";
 import { FORM_VERSION, HEARD_ABOUT_OPTIONS, fullAddress, isUsPhone } from "../lib/lead-fields";
@@ -70,6 +70,7 @@ function firePixelEvents(data: FormData) {
     timeline: data.timeline,
     qualified: isQualifiedLead(data) ? "yes" : "no",
     heard_about: data.heardAbout || undefined,
+    ...attributionAnalytics(),
   });
 
   // GA4: always track form submission
