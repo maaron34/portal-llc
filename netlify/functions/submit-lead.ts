@@ -20,6 +20,8 @@
 import { emailChris, type LeadPayload } from "../lib/lead-notify";
 import { digits10, uploadToken } from "../lib/lead-links";
 import { isGeneratorTest } from "../../src/lib/driveway-shared";
+import { attributionFill, serverLeadSource } from "../lib/lead-attribution";
+import { mergeRaw } from "../lib/lead-db";
 
 const SUPABASE_URL = "https://tldsueyauxlctrywnfed.supabase.co";
 
@@ -75,8 +77,23 @@ type ExistingLead = {
   address: string | null;
   message: string | null;
   phone: string | null;
-  raw: { junk?: unknown; quiet?: unknown } | null;
+  raw: { junk?: unknown; quiet?: unknown; [key: string]: unknown } | null;
+  // Attribution, read so a merged submission can fill it when blank.
+  lead_source?: string | null;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_term?: string | null;
+  utm_content?: string | null;
+  gclid?: string | null;
+  fbclid?: string | null;
+  http_referrer?: string | null;
+  landing_page?: string | null;
 };
+
+const EXISTING_SELECT =
+  "id,created_at,name,email,address,message,phone,raw," +
+  "lead_source,utm_source,utm_medium,utm_campaign,utm_term,utm_content,gclid,fbclid,http_referrer,landing_page";
 
 /**
  * Find a lead already on file for this phone number, matching on the last 10
@@ -135,7 +152,7 @@ async function findLeadByPhone(secret: string, phone: string): Promise<ExistingL
   if (!key) return null;
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/leads?phone=not.is.null&select=id,name,email,address,message,phone,raw` +
+      `${SUPABASE_URL}/rest/v1/leads?phone=not.is.null&select=${EXISTING_SELECT}` +
         `&order=created_at.desc&limit=500`,
       { headers: { apikey: secret, Authorization: `Bearer ${secret}` } }
     );
@@ -165,6 +182,37 @@ async function findLeadByPhone(secret: string, phone: string): Promise<ExistingL
  * texted. Best effort — a failed patch still returns the matched id, so the
  * caller attaches photos and correspondence to the right lead either way.
  */
+/**
+ * Write a merged submission's attribution in one conditional UPDATE: it only
+ * applies while the row still has no click ID, UTM source or outside referrer,
+ * so two submissions racing for the same lead cannot both write (first wins).
+ * True when the row was updated.
+ */
+async function fillAttribution(secret: string, id: string, columns: Record<string, string>): Promise<boolean> {
+  if (!Object.keys(columns).length) return false;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/leads?id=eq.${encodeURIComponent(id)}` +
+        `&gclid=is.null&fbclid=is.null&utm_source=is.null&or=(http_referrer.is.null,http_referrer.eq.direct)`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: secret,
+          Authorization: `Bearer ${secret}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify(columns),
+      }
+    );
+    if (!res.ok) return false;
+    const rows = (await res.json()) as unknown[];
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function mergeIntoLead(secret: string, existing: ExistingLead, payload: LeadPayload): Promise<void> {
   const patch: Record<string, string> = {};
   const fill = (field: "name" | "email" | "address", value: string) => {
@@ -182,6 +230,13 @@ async function mergeIntoLead(secret: string, existing: ExistingLead, payload: Le
     const when = new Date().toISOString().slice(0, 10);
     const via = payload.channel && payload.channel !== "website" ? `via ${payload.channel}` : "via the website";
     patch.message = `${current}\n\n--- ${when}, ${via} ---\n${incoming}`;
+  }
+
+  // The ad click or source this submission arrived with, when the lead on file
+  // has none (a text-first lead, or an earlier direct visit). Never overwrites.
+  const attribution = attributionFill(existing, payload);
+  if (attribution && (await fillAttribution(secret, existing.id, attribution.columns))) {
+    await mergeRaw(secret, existing.id, attribution.raw, true);
   }
 
   if (!Object.keys(patch).length) return;
@@ -291,6 +346,10 @@ async function capture(request: Request): Promise<Response> {
     return json({ error: "Invalid JSON" }, 400);
   }
 
+  // One classifier for the CRM label, so a visitor on an old copy of the site
+  // still gets "Google Ads" / "ChatGPT Ads" / "ChatGPT organic" right.
+  payload.lead_source = serverLeadSource(payload as Record<string, unknown>);
+
   const email = (payload.email || "").trim();
   const name = (payload.name || "").trim();
   const phone = (payload.phone || "").trim();
@@ -353,7 +412,7 @@ async function capture(request: Request): Promise<Response> {
   // a paid lead is a human deciding, not a classifier. (Four real Google Ads
   // leads were silently junked before this rule: two were address-only pastes,
   // two were one-word messages.)
-  const paidClick = Boolean(payload.gclid || payload.fbclid || payload.utm_source);
+  const paidClick = Boolean(payload.gclid || payload.gbraid || payload.wbraid || payload.oppref || payload.fbclid || payload.utm_source);
   const screenText = [payload.project_type, payload.timeline, payload.message, name].filter(Boolean).join("\n");
   const origin = new URL(request.url).origin;
   const vendor = isWebsite && screenText && !paidClick ? await isVendorSpam(origin, screenText, email || phone) : false;
@@ -424,7 +483,7 @@ async function capture(request: Request): Promise<Response> {
     if (res.status === 409 && row.dedupe_key) {
       const ex = await fetch(
         `${SUPABASE_URL}/rest/v1/leads?dedupe_key=eq.${encodeURIComponent(row.dedupe_key)}` +
-          `&select=id,created_at,name,email,address,message,phone,raw&limit=1`,
+          `&select=${EXISTING_SELECT}&limit=1`,
         { headers: { apikey: secret, Authorization: `Bearer ${secret}` } }
       );
       if (ex.ok) {

@@ -1,72 +1,88 @@
-// Lightweight first-touch lead attribution.
+// Lead attribution: where a visitor came from, kept until they send a form.
 //
-// Captures UTM params, ad click IDs (gclid/fbclid), referrer, and the landing
-// page on first load and persists them to sessionStorage so they survive
-// client-side navigation (e.g. an ad lands on /lp/driveways?utm_... and the
-// visitor then submits from /contact). Exposes a flat, non-empty payload to
-// merge into submit-lead captures (so the Supabase row and Chris's lead email
-// show the source) and, later, the Make webhook.
+// Captured on every full page load from the URL (UTM tags, gclid, gbraid,
+// wbraid, fbclid, oppref) and document.referrer, and kept in localStorage for
+// 90 days, so it survives client-side navigation, the ad pages' links that
+// open the main site in a new tab, and a return visit days later.
 //
-// sessionStorage is per tab, and the ad pages link to the main site in a new
-// tab. So a tagged click (UTM or click ID) is also kept in localStorage for 30
-// days, or the lead reads as Direct. Referrer-only visits stay per tab, so an
-// old organic visit never outranks a later ad click.
+// Two slots, so an old organic visit never outranks a later ad click:
+// - portal_ad_click: the LATEST paid click (Google click ID, ChatGPT oppref, or
+//   a paid utm_medium). A new paid click replaces it: Google credits the last
+//   click, and an offline conversion upload needs the newest gclid.
+// - portal_first_touch: the FIRST visit with any outside source (an organic
+//   tagged link such as utm_source=chatgpt.com, or a referring website).
+// A form sends the ad click when there is one, else the first touch.
+// sessionStorage is the fallback when localStorage is blocked.
+//
+// Our own site as the referrer (a new tab opened from an ad page) is internal
+// navigation, not a source.
 
-const STORAGE_KEY = "portal_attribution";
+import {
+  ATTRIBUTION_KEYS,
+  analyticsProps,
+  classifyLeadSource,
+  hasSource,
+  isPaidClick,
+  type AttributionKey,
+} from "./lead-source";
+
 const AD_CLICK_KEY = "portal_ad_click";
-const AD_CLICK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const FIRST_TOUCH_KEY = "portal_first_touch";
+const SESSION_KEY = "portal_attribution";
+export const ATTRIBUTION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-const UTM_KEYS = [
-  "utm_source",
-  "utm_medium",
-  "utm_campaign",
-  "utm_term",
-  "utm_content",
-  "gclid",
-  "fbclid",
-] as const;
-
-type UtmKey = (typeof UTM_KEYS)[number];
-
-export type Attribution = Partial<Record<UtmKey, string>> & {
+export type Attribution = Partial<Record<AttributionKey, string>> & {
   referrer?: string;
   landing_page?: string;
   captured_at?: string;
 };
 
+function isOwnSite(referrer: string): boolean {
+  try {
+    return new URL(referrer).host === window.location.host;
+  } catch {
+    return false;
+  }
+}
+
 function readFromUrl(): Attribution {
   const params = new URLSearchParams(window.location.search);
   const attr: Attribution = {};
-  for (const key of UTM_KEYS) {
+  for (const key of ATTRIBUTION_KEYS) {
     const value = params.get(key);
     if (value) attr[key] = value;
   }
-  attr.referrer = document.referrer || "direct";
+  const ref = document.referrer || "";
+  attr.referrer = ref && !isOwnSite(ref) ? ref : "direct";
   attr.landing_page = window.location.pathname + window.location.search;
   return attr;
 }
 
-function hasAttributionSignal(attr: Attribution): boolean {
-  // A meaningful first touch = any UTM/click ID, or a real (non-direct) referrer.
-  return (
-    UTM_KEYS.some((key) => attr[key]) ||
-    (!!attr.referrer && attr.referrer !== "direct")
-  );
+function isFresh(attr: Attribution): boolean {
+  const capturedAt = attr.captured_at ? Date.parse(attr.captured_at) : NaN;
+  return !Number.isNaN(capturedAt) && Date.now() - capturedAt <= ATTRIBUTION_TTL_MS;
 }
 
-function hasTaggedClick(attr: Attribution): boolean {
-  return UTM_KEYS.some((key) => attr[key]);
-}
-
-/** The saved ad click, unless it is missing, unreadable or over 30 days old. */
-function readAdClick(): Attribution | null {
+/** This tab's copy, unless missing, unreadable or over 90 days old. */
+function readSession(): Attribution | null {
   try {
-    const raw = localStorage.getItem(AD_CLICK_KEY);
+    const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const attr = JSON.parse(raw) as Attribution;
-    const capturedAt = attr.captured_at ? Date.parse(attr.captured_at) : NaN;
-    if (Number.isNaN(capturedAt) || Date.now() - capturedAt > AD_CLICK_TTL_MS) {
-      localStorage.removeItem(AD_CLICK_KEY);
+    return isFresh(attr) ? attr : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A saved slot, unless missing, unreadable or over 90 days old. */
+function readSlot(key: string): Attribution | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const attr = JSON.parse(raw) as Attribution;
+    if (!isFresh(attr)) {
+      localStorage.removeItem(key);
       return null;
     }
     return attr;
@@ -75,87 +91,78 @@ function readAdClick(): Attribution | null {
   }
 }
 
-/** First ad click wins for 30 days, matching the first-touch rule below. */
-function saveAdClick(): void {
+function writeSlot(key: string, attr: Attribution): void {
   try {
-    const attr = readFromUrl();
-    if (!hasTaggedClick(attr) || readAdClick()) return;
-    attr.captured_at = new Date().toISOString();
-    localStorage.setItem(AD_CLICK_KEY, JSON.stringify(attr));
+    localStorage.setItem(key, JSON.stringify(attr));
   } catch {
-    // localStorage blocked: the per-tab capture below still runs.
+    // localStorage blocked: the session copy below still holds this tab.
   }
 }
 
 /**
- * Capture first-touch attribution. Call once on app mount.
- * First touch wins: if a prior capture already carries a real signal (UTM,
- * click ID, or a non-direct referrer), keep it rather than overwriting it on a
- * later full page load. (A pure-direct capture can still be upgraded if the
- * visitor later reloads on a UTM-tagged URL.)
+ * Before this version, portal_ad_click also held organic tagged links
+ * (utm_source=chatgpt.com). Such an entry is a first touch, not an ad click.
  */
+function migrateLegacyAdClick(): void {
+  const old = readSlot(AD_CLICK_KEY);
+  if (!old || isPaidClick(old)) return;
+  if (!readSlot(FIRST_TOUCH_KEY)) writeSlot(FIRST_TOUCH_KEY, old);
+  try {
+    localStorage.removeItem(AD_CLICK_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Capture this page load's source. Call once on app mount. */
 export function captureAttribution(): void {
   if (typeof window === "undefined") return;
-  saveAdClick();
+  migrateLegacyAdClick();
+  const attr = readFromUrl();
+  attr.captured_at = new Date().toISOString();
+  if (isPaidClick(attr)) writeSlot(AD_CLICK_KEY, attr);
+  if (hasSource(attr) && !readSlot(FIRST_TOUCH_KEY)) writeSlot(FIRST_TOUCH_KEY, attr);
   try {
-    const existing = sessionStorage.getItem(STORAGE_KEY);
-    if (existing && hasAttributionSignal(JSON.parse(existing) as Attribution)) return;
-    const attr = readFromUrl();
-    attr.captured_at = new Date().toISOString();
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attr));
+    const existing = readSession();
+    if (existing && hasSource(existing) && !isPaidClick(attr)) return;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(attr));
   } catch {
-    // sessionStorage blocked (private mode, etc.) — capture is best-effort.
+    // sessionStorage blocked: capture is best effort.
   }
 }
 
-function getAttribution(): Attribution {
+export function getAttribution(): Attribution {
   if (typeof window === "undefined") return {};
-  const adClick = readAdClick();
-  if (adClick) return adClick;
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Attribution;
-  } catch {
-    // fall through to a live read
-  }
-  return readFromUrl();
+  const ad = readSlot(AD_CLICK_KEY);
+  if (ad && isPaidClick(ad)) return ad;
+  const first = readSlot(FIRST_TOUCH_KEY);
+  if (first) return first;
+  return readSession() ?? readFromUrl();
 }
 
-/** Human-readable one-liner for the lead notification email. */
+/** Human-readable source for the CRM row and Chris's lead email. */
 export function leadSourceSummary(attr: Attribution): string {
-  if (attr.utm_source) {
-    return [attr.utm_source, attr.utm_medium, attr.utm_campaign]
-      .filter(Boolean)
-      .join(" / ");
-  }
-  if (attr.gclid) return "Google Ads (gclid)";
-  if (attr.fbclid) return "Meta Ads (fbclid)";
-  if (attr.referrer && attr.referrer !== "direct") {
-    try {
-      return `Referral: ${new URL(attr.referrer).hostname}`;
-    } catch {
-      return `Referral: ${attr.referrer}`;
-    }
-  }
-  return "Direct / Organic";
+  return classifyLeadSource(attr);
 }
 
 /**
- * Flat, non-empty fields to merge into a Web3Forms payload (and, later, the
- * Make webhook). Always includes a readable `lead_source`; omits empty UTM
- * fields so the lead email stays clean for direct/organic traffic.
+ * Flat, non-empty fields to send with a lead form. Always includes a readable
+ * `lead_source`; empty fields are left out.
  */
 export function attributionPayload(): Record<string, string> {
   const attr = getAttribution();
-  const payload: Record<string, string> = {
-    lead_source: leadSourceSummary(attr),
-  };
-  for (const key of UTM_KEYS) {
+  const payload: Record<string, string> = { lead_source: leadSourceSummary(attr) };
+  for (const key of ATTRIBUTION_KEYS) {
     if (attr[key]) payload[key] = attr[key] as string;
   }
-  // Emitted as `http_referrer` (not `referrer`) so a downstream reader or the
-  // Make webhook never mistakes the referring website for a referring person.
+  // Emitted as `http_referrer` (not `referrer`) so a downstream reader never
+  // mistakes the referring website for a referring person.
   if (attr.referrer) payload.http_referrer = attr.referrer;
   if (attr.landing_page) payload.landing_page = attr.landing_page;
   return payload;
+}
+
+/** The same attribution for a PostHog event, without any personal details. */
+export function attributionAnalytics(payload: Record<string, string> = attributionPayload()): Record<string, string | undefined> {
+  return analyticsProps(payload);
 }

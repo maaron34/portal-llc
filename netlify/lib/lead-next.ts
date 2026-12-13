@@ -90,7 +90,7 @@ function nearestWithWeekday(wd: number, near: Date, now: Date): Date | null {
 /** "Fri Dec 12" when Friday is Dec 11 becomes "Fri Dec 11": the weekday is what was agreed. */
 export function fixWeekdayDates(text: string, now = new Date()): string {
   const today = seattleDay(now);
-  return text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)([a-z]*),? (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)([a-z]*\.?) (\d{1,2})\b/g, (all, wd, wdRest, mon, monRest, day) => {
+  return text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)([a-z]*),? (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)([a-z]*\.?) (\d{1,2})\b/g, (all, wd, wdRest, mon, _monRest, day) => {
     const w = WEEKDAYS.indexOf(wd.toLowerCase());
     // The year that puts the date nearest today: "Fri Jan 1" read on Dec 30 is next year's.
     const y = today.getUTCFullYear();
