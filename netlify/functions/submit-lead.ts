@@ -86,6 +86,9 @@ type ExistingLead = {
   utm_term?: string | null;
   utm_content?: string | null;
   gclid?: string | null;
+  gbraid?: string | null;
+  wbraid?: string | null;
+  oppref?: string | null;
   fbclid?: string | null;
   http_referrer?: string | null;
   landing_page?: string | null;
@@ -93,7 +96,7 @@ type ExistingLead = {
 
 const EXISTING_SELECT =
   "id,created_at,name,email,address,message,phone,raw," +
-  "lead_source,utm_source,utm_medium,utm_campaign,utm_term,utm_content,gclid,fbclid,http_referrer,landing_page";
+  "lead_source,utm_source,utm_medium,utm_campaign,utm_term,utm_content,gclid,gbraid,wbraid,oppref,fbclid,http_referrer,landing_page";
 
 /**
  * Find a lead already on file for this phone number, matching on the last 10
@@ -193,7 +196,7 @@ async function fillAttribution(secret: string, id: string, columns: Record<strin
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/leads?id=eq.${encodeURIComponent(id)}` +
-        `&gclid=is.null&fbclid=is.null&utm_source=is.null&or=(http_referrer.is.null,http_referrer.eq.direct)`,
+        `&gclid=is.null&gbraid=is.null&wbraid=is.null&oppref=is.null&fbclid=is.null&utm_source=is.null&or=(http_referrer.is.null,http_referrer.eq.direct)`,
       {
         method: "PATCH",
         headers: {
@@ -454,6 +457,9 @@ async function capture(request: Request): Promise<Response> {
     utm_term: payload.utm_term || null,
     utm_content: payload.utm_content || null,
     gclid: payload.gclid || null,
+    gbraid: payload.gbraid || null,
+    wbraid: payload.wbraid || null,
+    oppref: payload.oppref || null,
     fbclid: payload.fbclid || null,
     http_referrer: payload.http_referrer || null,
     landing_page: payload.landing_page || null,

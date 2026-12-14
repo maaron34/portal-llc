@@ -210,8 +210,9 @@ describe("merged submissions", () => {
 
   it("fills attribution on a lead that has none", () => {
     const fill = attributionFill({ lead_source: "quo", http_referrer: null, raw: {} }, adPayload);
-    expect(fill?.columns).toMatchObject({ lead_source: "Google Ads", gclid: "TEST-GCLID", utm_source: "google", landing_page: "/lp/repair/?gclid=TEST-GCLID" });
-    expect(fill?.raw).toMatchObject({ gbraid: "TEST-GB" });
+    expect(fill?.columns).toMatchObject({ lead_source: "Google Ads", gclid: "TEST-GCLID", gbraid: "TEST-GB", utm_source: "google", landing_page: "/lp/repair/?gclid=TEST-GCLID" });
+    expect(fill?.raw).not.toHaveProperty("gbraid");
+    expect(fill?.raw.attribution_from).toMatch(/^merged website submission /);
   });
 
   it("treats a direct referrer as no source", () => {
@@ -222,6 +223,8 @@ describe("merged submissions", () => {
     expect(attributionFill({ lead_source: "Google Ads", gclid: "OLD", raw: {} }, adPayload)).toBeNull();
     expect(attributionFill({ lead_source: "Google organic", http_referrer: "https://www.google.com/", raw: {} }, adPayload)).toBeNull();
     expect(attributionFill({ lead_source: "quo", raw: { oppref: "OLD" } }, adPayload)).toBeNull();
+    expect(attributionFill({ lead_source: "quo", gbraid: "OLD", raw: {} }, adPayload)).toBeNull();
+    expect(attributionFill({ lead_source: "quo", oppref: "OLD", raw: {} }, adPayload)).toBeNull();
   });
 
   it("keeps a source-only label", () => {
