@@ -4,7 +4,7 @@
  */
 import { classifyLeadSource, hasSource, type AttributionFields } from "../../src/lib/lead-source";
 
-/** Columns on `leads` that hold attribution. gbraid, wbraid and oppref have none yet: they live in `raw`. */
+/** Columns on `leads` that hold attribution. */
 export const ATTRIBUTION_COLUMNS = [
   "lead_source",
   "utm_source",
@@ -13,11 +13,13 @@ export const ATTRIBUTION_COLUMNS = [
   "utm_term",
   "utm_content",
   "gclid",
+  "gbraid",
+  "wbraid",
+  "oppref",
   "fbclid",
   "http_referrer",
   "landing_page",
 ] as const;
-export const RAW_ONLY_KEYS = ["gbraid", "wbraid", "oppref"] as const;
 
 type Fields = Partial<Record<string, unknown>>;
 
@@ -87,7 +89,6 @@ export function attributionFill(
     if (value && (col === "lead_source" || !current)) columns[col] = value;
   }
   const raw: Record<string, string> = {};
-  for (const k of RAW_ONLY_KEYS) if (str(payload[k])) raw[k] = str(payload[k]);
   raw.attribution_from = `merged website submission ${new Date().toISOString().slice(0, 10)}`;
   return { columns, raw };
 }
