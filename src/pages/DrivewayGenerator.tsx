@@ -489,7 +489,7 @@ export default function DrivewayGenerator() {
         <section className={`dg-machine dg-v-${view}${view === "photo" && photo ? " dg-has-photo" : ""}${view === "working" ? " dg-working" : ""}`} aria-live="polite">
           <h1 className="dg-name">
             {PRODUCT_NAME}
-            <small>See new concrete on your own photo</small>
+            <small>Upload a photo and see your project magically transformed!</small>
           </h1>
           <div className="dg-robot" aria-hidden="true">
             <Robot />
@@ -525,7 +525,7 @@ export default function DrivewayGenerator() {
 
           {view === "photo" && (
             <div className="dg-screen">
-              <h2>Show us the concrete you want redone</h2>
+              <h2>Show us the area you want redone</h2>
               <label className="dg-drop">
                 <input type="file" accept="image/*" aria-label="Add a photo" disabled={reading} onChange={(e) => pickPhoto(e.target.files?.[0])} />
                 {photo && <img className="dg-thumb" src={photo.url} alt="Your photo" />}
@@ -533,7 +533,7 @@ export default function DrivewayGenerator() {
                 <span className="dg-small">{photo ? "Tap to choose a different one" : "From your camera or your photos"}</span>
               </label>
               <label className="dg-field">
-                What is it?
+                What type of project is it?
                 <select value={jobType} onChange={(e) => setJobType(isJobType(e.target.value) ? e.target.value : "")}>
                   <option value="">Choose one</option>
                   {JOB_TYPES.map((j) => (
@@ -570,11 +570,11 @@ export default function DrivewayGenerator() {
                   </p>
                 )}
                 <button className="dg-btn" type="submit" disabled={busy}>
-                  {busy ? "Sending your photo" : "Make my picture"}
+                  {busy ? "Sending your photo" : `Show me my new ${jobType === "Front steps" ? "steps" : (jobType || "concrete").toLowerCase()}`}
                 </button>
               </form>
               <p className="dg-note">
-                Chris at Portal will see your photo and may call about a free estimate. An AI service processes your photo to make the picture.
+                Chris at Portal will see your photo and may call about a free estimate.
               </p>
             </div>
           )}
