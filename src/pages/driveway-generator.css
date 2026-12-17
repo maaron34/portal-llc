@@ -73,7 +73,7 @@
   .dg-page{padding-top:10px;padding-bottom:12px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));min-height:0}
   .dg-machine{padding:14px 14px 14px;gap:12px;border-radius:18px}
   .dg-name{font-size:clamp(22px,6.5vw,28px);white-space:nowrap}
-  .dg-name small{font-size:15px;margin-top:2px}
+  .dg-name small{font-size:15px;margin-top:2px;white-space:normal;text-wrap:balance}
   .dg-screen{padding:14px;gap:10px}
   .dg-screen h2{font-size:20px}
   .dg-screen form{gap:10px}
