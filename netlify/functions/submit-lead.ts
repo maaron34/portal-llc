@@ -22,6 +22,7 @@ import { digits10, uploadToken } from "../lib/lead-links";
 import { isGeneratorTest } from "../../src/lib/driveway-shared";
 import { attributionFill, serverLeadSource } from "../lib/lead-attribution";
 import { mergeRaw } from "../lib/lead-db";
+import { isPortalEmail } from "../lib/portal-self";
 
 const SUPABASE_URL = "https://tldsueyauxlctrywnfed.supabase.co";
 
@@ -360,6 +361,17 @@ async function capture(request: Request): Promise<Response> {
   // store empty rows. QUO/SMS leads often arrive with only a phone number.
   if (!email && !name && !phone) {
     return json({ error: "Lead needs a name, email, or phone" }, 400);
+  }
+
+  // Mail from one of Chris's own addresses is never a new lead. On 2026-12-17
+  // Chris answered a customer from his personal Gmail, the email reader did not
+  // know that address as his, and the CRM made a lead in Chris's name carrying
+  // the customer's quoted phone. The reader files Chris's mail
+  // as outgoing on the customer's lead; this is the backstop if it ever does not.
+  // Website forms are left alone, so Chris testing a form still sees it work.
+  if (payload.channel === "email" && isPortalEmail(email)) {
+    console.warn("submit-lead: refused a lead from Portal's own address", email);
+    return json({ ok: true, skipped: "portal_self" }, 200);
   }
 
   // The current website forms (form_version "2", Chris 2026-10-04) require a
