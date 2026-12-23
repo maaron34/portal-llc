@@ -69,7 +69,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "driveways",
     headline: "Driveway replacement\nin Seattle",
     subheadline:
-      "We take out the old driveway and pour the new one, start to finish. Same crew every time, with owner Chris on\u00A0site.",
+      "We take out the old driveway and pour the new one, start to finish. The same crew every\u00A0time.",
     hero: {
       kind: "single",
       photo: {
@@ -78,7 +78,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
       },
     },
     messagePrompt: "Rough size, slope, and what is wrong with the driveway now.",
-    photoTip: "A wide photo from the street helps Chris see the slope, the garage and the curb.",
+    photoTip: "A wide photo from the street helps us see the slope, the garage and the curb.",
     galleryTitle: "Recent driveway\u00A0work",
     defaultProjectType: "driveway",
     reviews: [
@@ -96,7 +96,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     seo: {
       title: "Seattle Driveway Replacement - Free Estimate | Portal",
       description:
-        "New concrete driveways for Seattle homes. Owner on every job site, 100+ five-star reviews, free estimates. Call (206) 829-6396.",
+        "New concrete driveways for Seattle homes. 100+ five-star reviews, free estimates. Call (206) 829-6396.",
       canonical: "https://buildwithportal.com/lp/driveways",
     },
   },
@@ -104,7 +104,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "patios",
     headline: "Concrete patios\nin Seattle",
     subheadline:
-      "Custom patios poured to last, in the finish you want. Chris walks you through broom finish, exposed aggregate and stamped\u00A0options.",
+      "Custom patios poured to last, in the finish you want. We walk you through broom finish, exposed aggregate and stamped\u00A0options.",
     hero: {
       kind: "single",
       photo: {
@@ -132,7 +132,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     seo: {
       title: "Seattle Concrete Patios - Free Estimate | Portal",
       description:
-        "Custom concrete patios for Seattle homes. Broom finish, exposed aggregate, stamped options. Owner on every job, 100+ five-star reviews. Call (206) 829-6396.",
+        "Custom concrete patios for Seattle homes. Broom finish, exposed aggregate, stamped options. 100+ five-star reviews. Call (206) 829-6396.",
       canonical: "https://buildwithportal.com/lp/patios",
     },
   },
@@ -184,7 +184,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "estimate",
     headline: "Concrete contractor\nin Seattle",
     subheadline:
-      "Driveways, patios, steps, retaining walls and repairs. Tell us about your project and Chris will call you\u00A0back.",
+      "Driveways, patios, steps, retaining walls and repairs. Tell us about your project and we will call you\u00A0back.",
     hero: {
       kind: "single",
       photo: {
@@ -223,7 +223,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "retaining-walls",
     headline: "Concrete retaining\nwalls in Seattle",
     subheadline:
-      "Poured concrete walls on real footings, built for Seattle slopes and wet winters. Same crew, with owner Chris on\u00A0site.",
+      "Poured concrete walls on real footings, built for Seattle slopes and wet winters. The same crew every\u00A0time.",
     hero: {
       kind: "single",
       photo: {
@@ -232,7 +232,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
       },
     },
     messagePrompt: "Rough height and length, what sits uphill, and whether there is a wall there now.",
-    photoTip: "A photo from each end of the wall helps Chris see the slope.",
+    photoTip: "A photo from each end of the wall helps us see the slope.",
     galleryTitle: "Recent retaining wall\u00A0work",
     defaultProjectType: "retaining-wall",
     reviews: [
@@ -262,7 +262,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "repair",
     headline: "Concrete repair\nin Seattle",
     subheadline:
-      "Cracked steps, walkways and driveways repaired and reconditioned. Chris will tell you plainly whether a repair will hold or a section needs\u00A0replacing.",
+      "Cracked steps, walkways and driveways repaired and reconditioned. We will tell you plainly whether a repair will hold or a section needs\u00A0replacing.",
     hero: {
       kind: "pair",
       before: {

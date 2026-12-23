@@ -146,7 +146,7 @@ export const SERVICES: Service[] = [
         "What sits uphill of it: a lawn, a driveway, a fence or a building",
         "Whether a wall is there now, and what it is made of",
         "How the crew can reach the yard from the street",
-        "A photo from each end of the wall, so Chris can see the slope",
+        "A photo from each end of the wall, so we can see the slope",
       ],
     },
     note: "Walls over 4 feet typically require permits and may need engineering. We work with structural requirements and coordinate with engineers when needed.",

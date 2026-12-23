@@ -228,7 +228,7 @@ function LeadForm({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isUsPhone(formState.phone)) {
-      setPhoneError("Please enter a 10-digit phone number so Chris can reach you.");
+      setPhoneError("Please enter a 10-digit phone number so we can reach you.");
       funnel("estimate_validation_error", { ...where, error: "phone" });
       document.getElementById(id("phone"))?.focus();
       return;
@@ -444,9 +444,9 @@ function LeadForm({
 
 const STEPS = [
   { title: "Send the form", desc: "Tell us what you want built or fixed." },
-  { title: "Chris calls you back", desc: "Usually within 24 hours." },
-  { title: "You get a free estimate", desc: "It starts with a phone or video call. Chris visits the site if the job needs it." },
-  { title: "We schedule the work", desc: "Same crew every time, with Chris on site." },
+  { title: "We call you back", desc: "Usually within 24 hours." },
+  { title: "You get a free estimate", desc: "It starts with a phone or video call. We visit if the job needs it." },
+  { title: "We schedule the work", desc: "The same crew, start to finish." },
 ];
 
 export default function LandingPage() {
@@ -594,7 +594,7 @@ export default function LandingPage() {
                     Request received
                   </h2>
                   <p className="text-portal-gray mb-4">
-                    Chris will call you back, usually within 24 hours. You can also reach us now.
+                    We will call you back, usually within 24 hours. You can also reach us now.
                   </p>
                   <a
                     href={BUSINESS.phoneHref}
@@ -615,7 +615,7 @@ export default function LandingPage() {
                     Get a free estimate
                   </h2>
                   <p className="text-sm text-portal-mid mb-5">
-                    No obligation. Chris starts with a phone or video call.
+                    No obligation. We start with a phone or video call.
                   </p>
                   <LeadForm page={page} onSubmit={handleFormSubmit} submitting={submitting} error={error} />
                 </div>
@@ -706,7 +706,7 @@ export default function LandingPage() {
         {/* Closing band */}
         <section className="py-12 sm:py-16 bg-portal-dark text-white">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-2xl sm:text-3xl font-bold mb-6">Talk to Chris about your{"\u00A0"}project</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold mb-6">Talk to us about your{"\u00A0"}project</h2>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <a
                 href={`#${ESTIMATE_FORM_ID}`}
