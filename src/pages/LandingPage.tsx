@@ -1,24 +1,23 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import {
-  Phone,
-  Star,
-  Shield,
-  Clock,
-  Award,
-  CheckCircle,
-  ExternalLink,
-} from "lucide-react";
+import { CheckCircle, Phone, Star } from "lucide-react";
 import SEO from "../components/SEO";
 import ContactBar from "../components/ContactBar";
 import { BUSINESS } from "../data/content";
-import { LANDING_PAGES } from "../data/landing-pages";
+import {
+  LANDING_PAGES,
+  landingReviews,
+  type LandingPageData,
+  type LandingPhoto,
+} from "../data/landing-pages";
 import { track } from "../lib/analytics";
 import { trackOpenAILead } from "../lib/openai-pixel";
 import { attributionAnalytics, attributionPayload } from "../lib/attribution";
 import { submitLead } from "../lib/lead-capture";
+import { funnel } from "../lib/funnel";
+import { ESTIMATE_FORM_ID, ESTIMATE_HEADING_ID, goToEstimateForm } from "../lib/estimate-form";
 import PhotoUpload from "../components/PhotoUpload";
-import { FORM_VERSION, HEARD_ABOUT_OPTIONS, fullAddress, isUsPhone } from "../lib/lead-fields";
+import { FORM_VERSION, HEARD_ABOUT_OPTIONS, SELECT_ARROW_CLASS, fullAddress, isUsPhone } from "../lib/lead-fields";
 
 type FormData = {
   name: string;
@@ -35,19 +34,17 @@ type FormData = {
 };
 
 function isQualifiedLead(data: FormData): boolean {
-  const timelineOk =
-    data.timeline === "asap" || data.timeline === "1-3-months";
-  return timelineOk;
+  return data.timeline === "asap" || data.timeline === "1-3-months";
 }
 
+// Fired once, and only after the server has accepted the lead, so the ad
+// platforms count leads that reached Chris and nothing else.
 function firePixelEvents(data: FormData) {
-  // Meta Pixel: always fire Lead event on form submit
   if (typeof window !== "undefined" && window.fbq) {
     window.fbq("track", "Lead");
   }
   trackOpenAILead();
 
-  // Only fire QualifiedLead for leads that pass MQL filter
   if (isQualifiedLead(data)) {
     if (typeof window !== "undefined" && window.fbq) {
       window.fbq("trackCustom", "QualifiedLead", {
@@ -55,7 +52,6 @@ function firePixelEvents(data: FormData) {
         timeline: data.timeline,
       });
     }
-    // GA4 custom event
     if (typeof window !== "undefined" && window.gtag) {
       window.gtag("event", "qualified_lead", {
         project_type: data.projectType,
@@ -73,7 +69,6 @@ function firePixelEvents(data: FormData) {
     ...attributionAnalytics(),
   });
 
-  // GA4: always track form submission
   if (typeof window !== "undefined" && window.gtag) {
     window.gtag("event", "generate_lead", {
       event_category: "form",
@@ -82,43 +77,122 @@ function firePixelEvents(data: FormData) {
   }
 }
 
-const TRUST_ICONS = [
-  { icon: Star, label: "100+ Five-Star Reviews" },
-  { icon: Shield, label: "Licensed & Insured" },
-  { icon: Award, label: "35+ Years Experience" },
-  { icon: Clock, label: "Free Estimates" },
-];
-
 const PROJECT_TYPES = [
-  { value: "", label: "Select project type..." },
+  { value: "", label: "Choose one" },
   { value: "driveway", label: "Driveway" },
   { value: "patio", label: "Patio" },
-  { value: "walkway-stairs", label: "Walkway & Stairs" },
-  { value: "retaining-wall", label: "Retaining Wall" },
+  { value: "walkway-stairs", label: "Steps or walkway" },
+  { value: "retaining-wall", label: "Retaining wall" },
   { value: "foundation", label: "Foundation" },
-  { value: "repair", label: "Repair / Reconditioning" },
-  { value: "other", label: "Other" },
+  { value: "repair", label: "Repair or reconditioning" },
+  { value: "other", label: "Something else" },
 ];
 
 const TIMELINE_OPTIONS = [
-  { value: "", label: "Select..." },
-  { value: "asap", label: "ASAP" },
-  { value: "1-3-months", label: "1-3 months" },
+  { value: "", label: "Choose one (optional)" },
+  { value: "asap", label: "As soon as possible" },
+  { value: "1-3-months", label: "In 1 to 3 months" },
   { value: "exploring", label: "Just exploring options" },
 ];
 
-// Budget removed from form per feedback -- captures via conversation instead
+/**
+ * The phone-sized copies made by scripts/optimize-lp-images.sh. The originals
+ * run up to 4 MB, which is most of why these pages were slow to show a photo
+ * on a phone.
+ */
+function sized(src: string, width: 640 | 1280): string {
+  const base = src
+    .replace(/^\/images\//, "")
+    .replace(/\.(jpe?g|png)$/i, "")
+    .replace(/\//g, "-");
+  return `/images/lp/${base}-${width}.webp`;
+}
+
+function Photo({
+  photo,
+  sizes,
+  className,
+  eager,
+}: {
+  photo: LandingPhoto;
+  sizes: string;
+  className: string;
+  eager?: boolean;
+}) {
+  return (
+    <img
+      src={sized(photo.src, 1280)}
+      srcSet={`${sized(photo.src, 640)} 640w, ${sized(photo.src, 1280)} 1280w`}
+      sizes={sizes}
+      alt={photo.alt}
+      className={className}
+      style={photo.focus ? { objectPosition: photo.focus } : undefined}
+      loading={eager ? "eager" : "lazy"}
+      fetchPriority={eager ? "high" : undefined}
+      decoding="async"
+    />
+  );
+}
+
+function Stars({ size }: { size: number }) {
+  return (
+    <span className="flex gap-0.5" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((s) => (
+        <Star key={s} size={size} className="text-yellow-500 fill-yellow-500" />
+      ))}
+    </span>
+  );
+}
+
+function HeroPhotos({ page }: { page: LandingPageData }) {
+  if (page.hero.kind === "single") {
+    return (
+      <Photo
+        photo={page.hero.photo}
+        sizes="(min-width: 1024px) 560px, 100vw"
+        className="w-full aspect-[16/10] object-cover rounded-xl"
+        eager
+      />
+    );
+  }
+  const tag = "absolute left-2 bottom-2 rounded px-2 py-1 text-[11px] font-bold tracking-wider text-white";
+  return (
+    <figure className="m-0">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="relative">
+          <Photo
+            photo={page.hero.before}
+            sizes="(min-width: 1024px) 280px, 50vw"
+            className="w-full aspect-square lg:aspect-[4/5] object-cover rounded-xl"
+            eager
+          />
+          <span className={`${tag} bg-portal-dark`}>BEFORE</span>
+        </div>
+        <div className="relative">
+          <Photo
+            photo={page.hero.after}
+            sizes="(min-width: 1024px) 280px, 50vw"
+            className="w-full aspect-square lg:aspect-[4/5] object-cover rounded-xl"
+            eager
+          />
+          <span className={`${tag} bg-portal-accent`}>AFTER</span>
+        </div>
+      </div>
+      <figcaption className="mt-2 text-sm text-portal-mid">{page.hero.caption}</figcaption>
+    </figure>
+  );
+}
 
 function LeadForm({
+  page,
   onSubmit,
-  defaultProjectType,
   submitting,
   error,
 }: {
+  page: LandingPageData;
   onSubmit: (data: FormData) => void;
-  defaultProjectType: string;
-  submitting?: boolean;
-  error?: string;
+  submitting: boolean;
+  error: string;
 }) {
   const [formState, setFormState] = useState<FormData>({
     name: "",
@@ -128,105 +202,66 @@ function LeadForm({
     city: "",
     heardAbout: "",
     heardAboutOther: "",
-    projectType: defaultProjectType,
+    projectType: page.defaultProjectType,
     ownerStatus: "",
     timeline: "",
     message: "",
   });
+  const [phoneError, setPhoneError] = useState("");
+  const uid = useId();
+  const id = (field: string) => `${uid}-${field}`;
+  const started = useRef(false);
+  const invalidReported = useRef(false);
+  const where = { page: page.slug, service: formState.projectType || undefined };
 
   const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
   ) => {
+    if (!started.current) {
+      started.current = true;
+      funnel("estimate_first_input", where);
+    }
     setFormState((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const [phoneError, setPhoneError] = useState("");
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isUsPhone(formState.phone)) {
       setPhoneError("Please enter a 10-digit phone number so Chris can reach you.");
+      funnel("estimate_validation_error", { ...where, error: "phone" });
+      document.getElementById(id("phone"))?.focus();
       return;
     }
     setPhoneError("");
     onSubmit(formState);
   };
 
+  // The browser stops a submit with an empty required field before our own
+  // handler runs. It reports each empty field; one event per attempt is enough.
+  const handleInvalid = () => {
+    if (invalidReported.current) return;
+    invalidReported.current = true;
+    funnel("estimate_validation_error", { ...where, error: "required" });
+    setTimeout(() => {
+      invalidReported.current = false;
+    }, 500);
+  };
+
   const inputClass =
     "w-full px-4 py-3 rounded-lg border border-portal-warm bg-white text-portal-dark text-base focus:outline-none focus:ring-2 focus:ring-portal-accent focus:border-transparent";
-  const selectClass = `${inputClass} appearance-none bg-[url('data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20fill%3D%22%236b6b6b%22%20d%3D%22M6%208L1%203h10z%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_12px_center]`;
+  const selectClass = `${inputClass} ${SELECT_ARROW_CLASS}`;
   const labelClass = "block text-sm font-semibold text-portal-dark mb-1.5";
+  const optional = <span className="font-normal text-portal-mid"> (optional)</span>;
+  const shownError = phoneError || error;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className={labelClass}>Name *</label>
-          <input
-            type="text"
-            name="name"
-            required
-            value={formState.name}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label className={labelClass}>Phone *</label>
-          <input
-            type="tel"
-            name="phone"
-            required
-            value={formState.phone}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
+    <form onSubmit={handleSubmit} onInvalidCapture={handleInvalid} className="space-y-4">
       <div>
-        <label className={labelClass}>Email</label>
-        <input
-          type="email"
-          name="email"
-          autoComplete="email"
-          value={formState.email}
-          onChange={handleChange}
-          className={inputClass}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="sm:col-span-2">
-          <label className={labelClass}>Street address *</label>
-          <input
-            type="text"
-            name="address"
-            required
-            autoComplete="street-address"
-            value={formState.address}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label className={labelClass}>City *</label>
-          <input
-            type="text"
-            name="city"
-            required
-            autoComplete="address-level2"
-            value={formState.city}
-            onChange={handleChange}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      <div>
-        <label className={labelClass}>What type of project?</label>
+        <label htmlFor={id("projectType")} className={labelClass}>
+          What do you need?
+        </label>
         <select
+          id={id("projectType")}
           name="projectType"
           value={formState.projectType}
           onChange={handleChange}
@@ -241,69 +276,181 @@ function LeadForm({
       </div>
 
       <div>
-        <label className={labelClass}>Ideal start date?</label>
-        <select
-          name="timeline"
-          value={formState.timeline}
-          onChange={handleChange}
-          className={selectClass}
-        >
-          {TIMELINE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className={labelClass}>Describe your project *</label>
+        <label htmlFor={id("message")} className={labelClass}>
+          Describe your project
+        </label>
         <textarea
+          id={id("message")}
           name="message"
           rows={3}
           required
-          placeholder="Tell us about the project, timeline, or any questions you have."
+          placeholder={page.messagePrompt}
           value={formState.message}
           onChange={handleChange}
-          className={`${inputClass} placeholder:text-portal-warm resize-y`}
+          className={`${inputClass} placeholder:text-portal-mid resize-y`}
         />
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor={id("name")} className={labelClass}>
+            Name
+          </label>
+          <input
+            id={id("name")}
+            type="text"
+            name="name"
+            required
+            autoComplete="name"
+            value={formState.name}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor={id("phone")} className={labelClass}>
+            Phone
+          </label>
+          <input
+            id={id("phone")}
+            type="tel"
+            name="phone"
+            required
+            inputMode="tel"
+            autoComplete="tel"
+            aria-invalid={phoneError ? true : undefined}
+            aria-describedby={shownError ? id("error") : undefined}
+            value={formState.phone}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="sm:col-span-2">
+          <label htmlFor={id("address")} className={labelClass}>
+            Street address of the project
+          </label>
+          <input
+            id={id("address")}
+            type="text"
+            name="address"
+            required
+            autoComplete="address-line1"
+            aria-describedby={id("address-why")}
+            value={formState.address}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor={id("city")} className={labelClass}>
+            City
+          </label>
+          <input
+            id={id("city")}
+            type="text"
+            name="city"
+            required
+            autoComplete="address-level2"
+            value={formState.city}
+            onChange={handleChange}
+            className={inputClass}
+          />
+        </div>
+        <p id={id("address-why")} className="sm:col-span-3 -mt-2 text-sm text-portal-mid">
+          Chris looks up the property before he calls.
+        </p>
+      </div>
+
       <div>
-        <label className={labelClass}>How did you hear about us?</label>
-        <select name="heardAbout" value={formState.heardAbout} onChange={handleChange} className={selectClass}>
-          {HEARD_ABOUT_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        <label htmlFor={id("email")} className={labelClass}>
+          Email{optional}
+        </label>
+        <input
+          id={id("email")}
+          type="email"
+          name="email"
+          autoComplete="email"
+          value={formState.email}
+          onChange={handleChange}
+          className={inputClass}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor={id("timeline")} className={labelClass}>
+            When would you like to start?
+          </label>
+          <select
+            id={id("timeline")}
+            name="timeline"
+            value={formState.timeline}
+            onChange={handleChange}
+            className={selectClass}
+          >
+            {TIMELINE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={id("heardAbout")} className={labelClass}>
+            How did you hear about us?
+          </label>
+          <select
+            id={id("heardAbout")}
+            name="heardAbout"
+            value={formState.heardAbout}
+            onChange={handleChange}
+            className={selectClass}
+          >
+            {HEARD_ABOUT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
         {formState.heardAbout === "other" && (
           <input
             type="text"
             name="heardAboutOther"
             maxLength={120}
+            aria-label="Where did you hear about us?"
             placeholder="Where did you hear about us?"
             value={formState.heardAboutOther}
             onChange={handleChange}
-            className={`${inputClass} mt-3 placeholder:text-portal-warm`}
+            className={`${inputClass} sm:col-span-2 placeholder:text-portal-mid`}
           />
         )}
       </div>
 
-      {(phoneError || error) && (
-        <p className="text-red-600 text-sm font-medium">{phoneError || error}</p>
-      )}
+      <p id={id("error")} role="alert" className={shownError ? "text-red-600 text-sm font-medium" : "sr-only"}>
+        {shownError}
+      </p>
       <button
         type="submit"
         disabled={submitting}
         className="w-full px-8 py-4 bg-portal-accent text-white font-bold text-lg rounded-lg border-none cursor-pointer hover:bg-portal-accent-dark transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
       >
-        {submitting ? "Sending..." : "Get Your Free Estimate"}
+        {submitting ? "Sending..." : "Get a free estimate"}
       </button>
+      <p className="text-sm text-portal-mid text-center">{page.photoTip} You can add photos after you send this.</p>
     </form>
   );
 }
+
+const STEPS = [
+  { title: "Send the form", desc: "Tell us about the project. It takes about a minute." },
+  { title: "Chris calls you back", desc: "Within 24 hours, and usually sooner." },
+  { title: "You get a free estimate", desc: "It starts with a phone or video call. Chris visits the site if the job needs it." },
+  { title: "We schedule the work", desc: "Same crew every time, with Chris on site." },
+];
 
 export default function LandingPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -311,7 +458,33 @@ export default function LandingPage() {
   const [upload, setUpload] = useState<{ id?: string; token?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const sending = useRef(false);
+  const doneHeading = useRef<HTMLHeadingElement>(null);
   const page = slug ? LANDING_PAGES[slug] : null;
+  const pageSlug = page?.slug;
+
+  // Count the form coming on screen, once per visit to the page.
+  useEffect(() => {
+    if (!pageSlug || !("IntersectionObserver" in window)) return;
+    const form = document.getElementById(ESTIMATE_FORM_ID);
+    if (!form) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        funnel("estimate_form_view", { page: pageSlug });
+        observer.disconnect();
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(form);
+    return () => observer.disconnect();
+  }, [pageSlug]);
+
+  // After a lead is accepted, move focus to the confirmation so a screen
+  // reader announces it and the phone shows it without scrolling.
+  useEffect(() => {
+    if (submitted) doneHeading.current?.focus();
+  }, [submitted]);
 
   if (!page) {
     return (
@@ -322,14 +495,16 @@ export default function LandingPage() {
   }
 
   const handleFormSubmit = async (data: FormData) => {
+    // A second tap while the first request is in flight must not send twice.
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     setError("");
 
     // Canonical capture: Supabase insert + queued email to Chris. Success UI
-    // is gated on this response — if it fails, the lead went nowhere, so the
+    // is gated on this response. If it fails, the lead went nowhere, so the
     // visitor must see the error and the call-us fallback. project_type /
-    // timeline / owner_status / source ride along in the lead's `raw` until
-    // we promote them to columns.
+    // timeline / owner_status / source ride along in the lead's `raw`.
     const result = await submitLead({
       name: data.name,
       email: data.email,
@@ -344,45 +519,45 @@ export default function LandingPage() {
       project_type: data.projectType,
       timeline: data.timeline,
       owner_status: data.ownerStatus,
-      source: `Landing Page - ${page.headline}`,
+      source: `Landing Page - ${page.headline.replace(/\s+/g, " ")}`,
       ...attributionPayload(),
     });
 
     if (result.ok) {
-      // Pixels fire only on confirmed capture so ad platforms optimize on
-      // leads that actually reached us.
       firePixelEvents(data);
       setUpload({ id: result.id, token: result.upload_token });
       setSubmitted(true);
     } else {
       // A validation message names what to fix; anything else is our failure, not theirs.
-      setError(result.error || "Something went wrong. Please call us directly.");
+      funnel("estimate_submit_error", {
+        page: page.slug,
+        service: data.projectType || undefined,
+        error: result.error ? "server_rejected" : "network",
+      });
+      setError(result.error || "Something went wrong on our end. Please call us and we will take it from there.");
     }
+    sending.current = false;
     setSubmitting(false);
   };
 
-  // reviews[0] is quoted in the form-side callout, so the grid starts at the
-  // next one. A second row only shows when it fills all three columns.
-  const gridReviews = page.reviews.slice(1, 4);
-  const nextRow = page.reviews.slice(4, 7);
-  const extraReviews = nextRow.length === 3 ? nextRow : [];
+  const reviews = landingReviews(page);
+  const [leadReview, ...moreReviews] = reviews;
+  const ctaClick = (placement: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    funnel("estimate_cta_click", { page: page.slug, service: page.defaultProjectType || undefined, placement });
+    goToEstimateForm();
+  };
 
   return (
     <>
       <SEO seo={page.seo} />
 
-      {/* Minimal top bar - phone only, no navigation */}
+      {/* Top bar: logo and phone only. An ad page has one job. */}
       <div className="bg-portal-dark text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img
-              src="/images/brand/portal-logo-new.jpeg"
-              alt="Portal"
-              className="h-8 w-auto rounded"
-            />
-            <span className="font-bold text-base hidden sm:inline">
-              Portal
-            </span>
+            <img src="/images/brand/portal-logo-new.jpeg" alt="Portal" className="h-8 w-auto rounded" />
+            <span className="font-bold text-base hidden sm:inline">Portal</span>
           </div>
           <a
             href={BUSINESS.phoneHref}
@@ -394,168 +569,41 @@ export default function LandingPage() {
         </div>
       </div>
 
-      {/* Hero */}
-      <section className="relative">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${page.heroImage})` }}
-        />
-        <div className="absolute inset-0 bg-portal-dark/40" />
-        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center text-white">
-          <h1 className="text-3xl sm:text-5xl font-extrabold mb-4 leading-tight">
-            {page.headline}
-          </h1>
-          <div className="flex items-center justify-center gap-1 mb-4">
-            {[1, 2, 3, 4, 5].map((s) => (
-              <Star
-                key={s}
-                size={22}
-                className="text-yellow-400 fill-yellow-400"
-              />
-            ))}
-            <span className="ml-2 text-white/90 font-semibold text-base">
-              {BUSINESS.reviewCount}+ Five-Star Reviews
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl text-white/90 max-w-2xl mx-auto mb-8 whitespace-pre-line">
-            {page.subheadline}
-          </p>
-          <a
-            href="#estimate-form"
-            className="inline-block px-8 py-4 bg-portal-accent text-white font-bold text-lg rounded-lg no-underline hover:bg-portal-accent-dark transition-colors"
-          >
-            Get Your Free Estimate
-          </a>
-        </div>
-      </section>
-
-      {/* Trust badges */}
-      <section className="bg-portal-cream border-b border-portal-light">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {TRUST_ICONS.map((badge, i) => (
-              <div
-                key={i}
-                className="flex items-center gap-2 justify-center text-portal-dark"
-              >
-                <badge.icon
-                  size={20}
-                  className="text-portal-accent shrink-0"
-                />
-                <span className="text-sm font-semibold">{badge.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* What to expect + Form */}
-      <section id="estimate-form" className="py-12 sm:py-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-            {/* Left: What to expect */}
+      <main>
+        {/* The job, the proof and the form, together. On a phone the order is
+            headline, photo, form, then what happens next. */}
+        <section className="pt-8 pb-12 sm:pt-12 sm:pb-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-8 lg:items-start">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-portal-dark mb-6">
-                Here's What Happens Next
-              </h2>
-              <div className="space-y-6">
-                {[
-                  {
-                    step: "1",
-                    title: "Fill out the form",
-                    desc: "Tell us about your project. Takes 60 seconds.",
-                  },
-                  {
-                    step: "2",
-                    title: "We call you back ASAP",
-                    desc: "Usually within a couple hours, always within 24 hours.",
-                  },
-                  {
-                    step: "3",
-                    title: "Free estimate",
-                    desc: "We start with a phone or video estimate, then follow up on site if needed.",
-                  },
-                  {
-                    step: "4",
-                    title: "We schedule your project",
-                    desc: "You get a clear start date up front. Same crew, owner on site.",
-                  },
-                ].map((item) => (
-                  <div key={item.step} className="flex gap-4">
-                    <div className="w-10 h-10 rounded-full bg-portal-accent text-white font-bold flex items-center justify-center shrink-0 text-lg">
-                      {item.step}
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-portal-dark text-base">
-                        {item.title}
-                      </h3>
-                      <p className="text-portal-mid text-sm mt-0.5">
-                        {item.desc}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Social proof callout */}
-              <div className="mt-8 p-5 bg-portal-cream rounded-xl">
-                <div className="flex items-center gap-1 mb-2">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Star
-                      key={s}
-                      size={18}
-                      className="text-yellow-500 fill-yellow-500"
-                    />
-                  ))}
-                  <span className="ml-2 text-sm font-semibold text-portal-dark">
-                    {BUSINESS.ratingLabel}/5 from {BUSINESS.reviewCount}+ reviews
-                  </span>
-                </div>
-                <p className="text-portal-gray text-sm italic">
-                  "{page.reviews[0].text}"
-                </p>
-                <p className="text-portal-mid text-xs mt-1">
-                  - {page.reviews[0].author}
-                </p>
-              </div>
-
-              {/* Link to full site */}
-              <div className="mt-6 flex items-center gap-4 text-sm">
-                <a
-                  href={`${BUSINESS.url}/reviews`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-portal-accent font-semibold no-underline hover:text-portal-accent-dark transition-colors"
-                >
-                  See all {BUSINESS.reviewCount}+ reviews
-                  <ExternalLink size={14} />
-                </a>
-                <a
-                  href={BUSINESS.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-portal-mid no-underline hover:text-portal-dark transition-colors"
-                >
-                  Visit our website
-                  <ExternalLink size={14} />
-                </a>
-              </div>
+              <h1 className="text-[1.75rem] sm:text-4xl xl:text-5xl font-extrabold text-portal-dark leading-tight mb-3 whitespace-pre-line">
+                {page.headline}
+              </h1>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-portal-dark mb-4">
+                <Stars size={18} />
+                <span>
+                  {BUSINESS.ratingLabel} from {BUSINESS.reviewCount}+ reviews
+                </span>
+              </p>
+              <p className="text-lg text-portal-gray mb-6 max-w-xl">{page.subheadline}</p>
+              <HeroPhotos page={page} />
             </div>
 
-            {/* Right: Form */}
-            <div>
+            <div
+              id={ESTIMATE_FORM_ID}
+              className="scroll-mt-4 lg:row-span-2 lg:col-start-2 lg:row-start-1"
+            >
               {submitted ? (
-                <div className="bg-green-50 rounded-xl p-10 text-center">
-                  <CheckCircle
-                    size={48}
-                    className="text-green-600 mx-auto mb-4"
-                  />
-                  <h2 className="text-2xl font-bold text-green-800 mb-3">
-                    Request Received!
+                <div role="status" className="bg-portal-cream rounded-xl p-6 sm:p-8 text-center">
+                  <CheckCircle size={44} className="text-portal-accent mx-auto mb-3" />
+                  <h2
+                    ref={doneHeading}
+                    tabIndex={-1}
+                    className="text-2xl font-bold text-portal-dark mb-2 focus:outline-none"
+                  >
+                    Request received
                   </h2>
-                  <p className="text-green-700 mb-4">
-                    We'll get back to you within 24 hours. You can also
-                    reach us directly:
+                  <p className="text-portal-gray mb-4">
+                    Chris will call you back within 24 hours. You can also reach us now.
                   </p>
                   <a
                     href={BUSINESS.phoneHref}
@@ -567,149 +615,136 @@ export default function LandingPage() {
                   <PhotoUpload leadId={upload.id} token={upload.token} />
                 </div>
               ) : (
-                <div className="bg-white rounded-xl shadow-lg border border-portal-light p-6 sm:p-8">
-                  <h2 className="text-xl font-bold text-portal-dark mb-1">
-                    Get Your Free Estimate
+                <div className="bg-white rounded-xl border border-portal-warm p-5 sm:p-8">
+                  <h2
+                    id={ESTIMATE_HEADING_ID}
+                    tabIndex={-1}
+                    className="text-2xl font-bold text-portal-dark mb-1 focus:outline-none"
+                  >
+                    Get a free estimate
                   </h2>
                   <p className="text-sm text-portal-mid mb-5">
-                    No obligation.
+                    No obligation. Chris starts with a phone or video call.
                   </p>
-                  <LeadForm
-                    onSubmit={handleFormSubmit}
-                    defaultProjectType={page.defaultProjectType}
-                    submitting={submitting}
-                    error={error}
-                  />
+                  <LeadForm page={page} onSubmit={handleFormSubmit} submitting={submitting} error={error} />
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* Reviews */}
-      <section className="py-12 sm:py-16 bg-portal-cream">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <h2 className="text-2xl sm:text-3xl font-bold text-portal-dark text-center mb-8">
-            What Seattle Homeowners Say
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {gridReviews.map((review, i) => (
-              <div
-                key={i}
-                className="bg-white rounded-xl p-6 shadow-sm border border-portal-light"
-              >
-                <div className="flex gap-0.5 mb-3">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Star
-                      key={s}
-                      size={16}
-                      className="text-yellow-500 fill-yellow-500"
-                    />
-                  ))}
-                </div>
-                <p className="text-portal-gray text-sm leading-relaxed mb-3">
-                  "{review.text}"
-                </p>
-                <p className="text-portal-dark font-semibold text-sm">
-                  {review.author}
-                </p>
-              </div>
-            ))}
+            <div>
+              <h2 className="text-2xl font-bold text-portal-dark mb-5">What happens next</h2>
+              <ol className="list-none p-0 m-0 space-y-4">
+                {STEPS.map((step, i) => (
+                  <li key={step.title} className="flex gap-4">
+                    <span className="w-6 shrink-0 text-xl font-extrabold text-portal-accent" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <div>
+                      <h3 className="font-bold text-portal-dark text-base m-0">{step.title}</h3>
+                      <p className="text-portal-mid text-sm mt-0.5 mb-0">{step.desc}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+
+              <p className="mt-6 mb-0 text-sm text-portal-mid">
+                Licensed, bonded and insured. WA contractor license {BUSINESS.license}. Owner Chris has{" "}
+                {BUSINESS.founderYearsExperience}+ years in construction.
+              </p>
+
+              {leadReview && (
+                <figure className="mt-8 m-0 pt-6 border-t border-portal-light">
+                  <Stars size={16} />
+                  <blockquote className="m-0 mt-2 text-portal-gray italic">"{leadReview.text}"</blockquote>
+                  <figcaption className="mt-2 text-sm font-semibold text-portal-accent-dark">
+                    {leadReview.author}
+                  </figcaption>
+                </figure>
+              )}
+            </div>
           </div>
-          {extraReviews.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
-              {extraReviews.map((review, i) => (
-                <div
-                  key={i}
-                  className="bg-white rounded-xl p-6 shadow-sm border border-portal-light"
+        </section>
+
+        {/* Reviews */}
+        {moreReviews.length > 0 && (
+          <section className="py-12 sm:py-16 bg-portal-cream">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6">
+              <h2 className="text-2xl sm:text-3xl font-bold text-portal-dark mb-8">
+                What Seattle homeowners say
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {moreReviews.slice(0, 3).map((review) => (
+                  <figure key={review.author} className="m-0 bg-white rounded-xl p-6 border border-portal-light">
+                    <Stars size={16} />
+                    <blockquote className="m-0 mt-3 text-portal-gray text-sm leading-relaxed">
+                      "{review.text}"
+                    </blockquote>
+                    <figcaption className="mt-3 text-portal-dark font-semibold text-sm">{review.author}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              <p className="mt-6 mb-0">
+                <a
+                  href="/reviews/"
+                  className="text-portal-accent-dark font-semibold text-sm underline hover:text-portal-dark transition-colors"
                 >
-                  <div className="flex gap-0.5 mb-3">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star
-                        key={s}
-                        size={16}
-                        className="text-yellow-500 fill-yellow-500"
-                      />
-                    ))}
-                  </div>
-                  <p className="text-portal-gray text-sm leading-relaxed mb-3">
-                    "{review.text}"
-                  </p>
-                  <p className="text-portal-dark font-semibold text-sm">
-                    {review.author}
-                  </p>
-                </div>
+                  Read all {BUSINESS.reviewCount} reviews
+                </a>
+              </p>
+            </div>
+          </section>
+        )}
+
+        {/* Gallery */}
+        <section className="py-12 sm:py-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <h2 className="text-2xl sm:text-3xl font-bold text-portal-dark mb-8">{page.galleryTitle}</h2>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {page.gallery.map((photo) => (
+                <Photo
+                  key={photo.src}
+                  photo={photo}
+                  sizes="(min-width: 1024px) 280px, 50vw"
+                  className="w-full aspect-square object-cover rounded-xl"
+                />
               ))}
             </div>
-          )}
-          <div className="text-center mt-6">
-            <a
-              href={`${BUSINESS.url}/reviews`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-portal-accent font-semibold text-sm no-underline hover:text-portal-accent-dark transition-colors"
-            >
-              See all {BUSINESS.reviewCount}+ reviews
-              <ExternalLink size={14} />
-            </a>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Gallery */}
-      <section className="py-12 sm:py-16">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <h2 className="text-2xl sm:text-3xl font-bold text-portal-dark text-center mb-8">
-            {page.galleryTitle}
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {page.galleryImages.map((img, i) => (
-              <div
-                key={i}
-                className="aspect-square rounded-lg overflow-hidden"
+        {/* Closing band */}
+        <section className="py-12 sm:py-16 bg-portal-dark text-white">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
+            <h2 className="text-2xl sm:text-3xl font-bold mb-6">Talk to Chris about your project</h2>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <a
+                href={`#${ESTIMATE_FORM_ID}`}
+                onClick={ctaClick("final_band")}
+                className="inline-flex items-center justify-center px-8 py-4 bg-portal-accent text-white font-bold text-lg rounded-lg no-underline hover:bg-portal-accent-dark transition-colors"
               >
-                <img
-                  src={img}
-                  alt={`${page.headline} project ${i + 1}`}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                />
-              </div>
-            ))}
+                Get a free estimate
+              </a>
+              <a
+                href={BUSINESS.phoneHref}
+                className="inline-flex items-center justify-center gap-2 px-8 py-4 border border-white/40 text-white font-bold text-lg rounded-lg no-underline hover:border-white transition-colors"
+              >
+                <Phone size={20} />
+                Call {BUSINESS.phone}
+              </a>
+            </div>
+            <p className="text-white/80 text-sm mt-5">
+              Or email{" "}
+              <a href={BUSINESS.emailHref} className="text-white underline">
+                {BUSINESS.email}
+              </a>
+            </p>
+            <p className="text-white/60 text-sm mt-4">
+              Portal | Licensed, bonded and insured | {BUSINESS.license} | Seattle, WA
+            </p>
           </div>
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="py-12 sm:py-16 bg-portal-dark text-white">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
-          <h2 className="text-2xl sm:text-3xl font-bold mb-4">
-            Ready to Get Started?
-          </h2>
-          <p className="text-white/80 mb-6 text-lg">
-            Call us directly or{" "}
-            <a
-              href="#estimate-form"
-              className="text-portal-accent underline hover:text-white transition-colors"
-            >
-              request an estimate online
-            </a>
-            .
-          </p>
-          <a
-            href={BUSINESS.phoneHref}
-            className="inline-flex items-center gap-2 px-8 py-4 bg-portal-accent text-white font-bold text-lg rounded-lg no-underline hover:bg-portal-accent-dark transition-colors"
-          >
-            <Phone size={20} />
-            Call {BUSINESS.phone}
-          </a>
-          <p className="text-white/50 text-sm mt-4">
-            Portal | Licensed & Insured | {BUSINESS.license} | Seattle, WA
-          </p>
-        </div>
-      </section>
-      <ContactBar page="landing" />
+        </section>
+      </main>
+      <ContactBar page="landing" estimate={{ page: page.slug, service: page.defaultProjectType || undefined }} />
     </>
   );
 }

@@ -1,68 +1,100 @@
 import type { PageSEO } from "./seo";
+import { REVIEWS } from "./content";
+
+/**
+ * The ad landing pages (/lp/:slug). Google and ChatGPT ads point here.
+ *
+ * Reviews are never typed in here. Each one names its author, and the text
+ * comes from REVIEWS in content.ts, so a quote on an ad page is always the
+ * customer's own words. An excerpt must be one unbroken piece of the review
+ * (design-system/1-voice-and-claims.md: trim only from the start or end).
+ * src/data/landing-pages.test.ts fails the build's test run if one drifts.
+ */
+
+export interface LandingPhoto {
+  src: string;
+  alt: string;
+  /** CSS object-position, for a photo whose subject sits off center when cropped. */
+  focus?: string;
+}
+
+export interface LandingReviewRef {
+  author: string;
+  /** One unbroken piece of the review. Leave out to quote the whole review. */
+  excerpt?: string;
+}
 
 export interface LandingPageData {
   slug: string;
+  /** Two lines, broken by hand so neither line carries one word alone. */
   headline: string;
   subheadline: string;
-  heroImage: string;
+  /** One strong photo, or a before and after pair shot from the same spot. */
+  hero:
+    | { kind: "single"; photo: LandingPhoto }
+    | { kind: "pair"; before: LandingPhoto; after: LandingPhoto; caption: string };
+  /** Shown inside the empty "Describe your project" box. */
+  messagePrompt: string;
+  /** One line under the form about which photos help Chris. */
+  photoTip: string;
   galleryTitle: string;
   defaultProjectType: string;
-  trustBadges: string[];
-  reviews: { text: string; author: string }[];
-  galleryImages: string[];
+  reviews: LandingReviewRef[];
+  gallery: LandingPhoto[];
   seo: PageSEO;
+}
+
+export interface LandingReview {
+  text: string;
+  author: string;
+}
+
+/** The customer's own words for a ref, or null when the ref matches nothing. */
+export function resolveLandingReview(ref: LandingReviewRef): LandingReview | null {
+  const found = REVIEWS.find(
+    (r) => r.author === ref.author && (!ref.excerpt || r.text.includes(ref.excerpt)),
+  );
+  if (!found) return null;
+  return { text: ref.excerpt || found.text, author: found.author };
+}
+
+export function landingReviews(page: LandingPageData): LandingReview[] {
+  return page.reviews
+    .map(resolveLandingReview)
+    .filter((r): r is LandingReview => r !== null);
 }
 
 export const LANDING_PAGES: Record<string, LandingPageData> = {
   driveways: {
     slug: "driveways",
-    headline: "Seattle's Most Trusted Driveway\u00A0Contractor",
+    headline: "Driveway replacement\nin Seattle",
     subheadline:
-      "New concrete driveways built right, start to finish.\nSame crew, owner on site, every time.",
-    heroImage: "/images/driveways/driveway_4_big_house.jpeg",
-    galleryTitle: "Recent Driveway Work",
+      "We take out the old driveway and pour the new one, start to finish. Same crew every time, with owner Chris on\u00A0site.",
+    hero: {
+      kind: "single",
+      photo: {
+        src: "/images/driveways/driveway_4_big_house.jpeg",
+        alt: "New concrete driveway curving from the street to a Seattle home",
+      },
+    },
+    messagePrompt: "Rough size, slope, and what is wrong with the driveway now.",
+    photoTip: "A wide photo from the street helps Chris see the slope, the garage and the curb.",
+    galleryTitle: "Recent driveway work",
     defaultProjectType: "driveway",
-    trustBadges: [
-      "100+ Five-Star Reviews",
-      "Licensed & Insured",
-      "35+ Years Experience",
-      "Free Estimates",
-    ],
     reviews: [
-      {
-        text: "Chris was great to work with. Responsive, showed up on time, and delivered exactly what he promised. Our new driveway looks fantastic.",
-        author: "Mike L.",
-      },
-      {
-        text: "We got quotes from several contractors and Portal was the most professional by far. Fair price, great communication, beautiful finished product.",
-        author: "Sarah K.",
-      },
-      {
-        text: "We had a great experience with Portal. They poured our new concrete driveway within a few days. Highly recommend!",
-        author: "Elizabeth F.",
-      },
-      {
-        text: "Complete professional throughout. Excellent results for an extremely challenging project -- 70-yard long driveway on a slope with a curve.",
-        author: "Jennifer C.",
-      },
-      {
-        text: "Hired Chris to recoat my aged driveway. Unlike many contractors, Chris specializes in concrete only and it shows. The 30-year-old driveway looks like new!",
-        author: "Armand W.",
-      },
-      {
-        text: "We had a wonderful experience. They poured our new concrete driveway and installed our new curb cut within a few days. Highly recommend!",
-        author: "Elizabeth F.",
-      },
+      { author: "Mike L." },
+      { author: "Sarah K." },
+      { author: "Elizabeth F." },
+      { author: "Jennifer C." },
     ],
-    galleryImages: [
-      "/images/driveways/driveway_4_big_house.jpeg",
-      "/images/driveways/driveway_1_grey_garage.jpeg",
-      "/images/driveways/driveway_5_modern_garage.jpeg",
-      "/images/driveways/driveway_3_white_garage.jpeg",
+    gallery: [
+      { src: "/images/driveways/driveway_1_grey_garage.jpeg", alt: "New concrete driveway and apron at a detached garage" },
+      { src: "/images/driveways/driveway_5_modern_garage.jpeg", alt: "Concrete driveway poured in panels beside a modern garage" },
+      { src: "/images/driveways/driveway_3_white_garage.jpeg", alt: "Dark gray concrete driveway next to a white fence" },
+      { src: "/images/driveways/wix_driveway_broom.jpeg", alt: "Long broom-finished concrete driveway along a wood fence" },
     ],
     seo: {
-      title:
-        "Seattle Driveway Replacement - Free Estimate | Portal",
+      title: "Seattle Driveway Replacement - Free Estimate | Portal",
       description:
         "New concrete driveways for Seattle homes. Owner on every job site, 100+ five-star reviews, free estimates. Call (206) 829-6396.",
       canonical: "https://buildwithportal.com/lp/driveways",
@@ -70,49 +102,32 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
   },
   patios: {
     slug: "patios",
-    headline: "Seattle's Most Trusted Patio\u00A0Contractor",
+    headline: "Concrete patios\nin Seattle",
     subheadline:
-      "Extend your living space outdoors. Custom patios poured to last, with the finish options you want.",
-    heroImage: "/images/patios/patio_3_fountain.jpeg",
-    galleryTitle: "Recent Patio Work",
+      "Custom patios poured to last, in the finish you want. Chris walks you through broom finish, exposed aggregate and stamped\u00A0options.",
+    hero: {
+      kind: "single",
+      photo: {
+        src: "/images/patios/patio_1_bw_chairs.jpeg",
+        alt: "Concrete patio scored in large squares with an outdoor dining table",
+        focus: "50% 18%",
+      },
+    },
+    messagePrompt: "Rough size, the finish you have in mind, and how the crew can reach the yard.",
+    photoTip: "Mention any gate or stairs between the street and your yard.",
+    galleryTitle: "Recent patio work",
     defaultProjectType: "patio",
-    trustBadges: [
-      "100+ Five-Star Reviews",
-      "Licensed & Insured",
-      "35+ Years Experience",
-      "Free Estimates",
-    ],
     reviews: [
-      {
-        text: "Chris really knows his stuff. He walked us through the whole process and helped us choose the right finish for our patio. Highly recommend.",
-        author: "Linda M.",
-      },
-      {
-        text: "Portal did a great job in both designing and executing my patio and walkway. They deserve a 5-star rating.",
-        author: "Donna B.",
-      },
-      {
-        text: "Chris and his team poured a patio for us and we couldn't be happier. They were so fast and efficient.",
-        author: "Joel O.",
-      },
-      {
-        text: "We hired Portal to demo our old patio and construct a new larger one. Chris was responsive to our needs. The end result was a beautiful patio.",
-        author: "Dave T.",
-      },
-      {
-        text: "We hired Portal to build a slab on grade patio in our backyard. The end product is fantastic and Chris was great throughout the whole process.",
-        author: "Steven T.",
-      },
-      {
-        text: "We're so happy with our new walkway and patio. Chris and the Portal team were professional, easy to communicate with and got the work done in a timely manner.",
-        author: "Terri G.",
-      },
+      { author: "Linda M." },
+      { author: "Donna B." },
+      { author: "Joel O." },
+      { author: "Steven T." },
     ],
-    galleryImages: [
-      "/images/patios/patio_3_fountain.jpeg",
-      "/images/patios/patio_1_bw_chairs.jpeg",
-      "/images/patios/patio_7_overhang.jpeg",
-      "/images/stamped/stamped_decorative_2_rainy.jpeg",
+    gallery: [
+      { src: "/images/patios/patio_3_fountain.jpeg", alt: "Concrete patio pads set in a grid around a fountain" },
+      { src: "/images/patios/patio_7_overhang.jpeg", alt: "Freshly poured concrete patio under a covered porch" },
+      { src: "/images/stamped/stamped_decorative_2_rainy.jpeg", alt: "Close view of textured decorative concrete in the rain" },
+      { src: "/images/walkways-stairs/walkways_stairs_3_black_tiles_rain.jpeg", alt: "Dark concrete pads leading to a modern home" },
     ],
     seo: {
       title: "Seattle Concrete Patios - Free Estimate | Portal",
@@ -123,53 +138,43 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
   },
   stairs: {
     slug: "stairs",
-    headline: "Seattle's Most Trusted Stairs & Walkway\u00A0Contractor",
+    headline: "Concrete steps and\nwalkways in Seattle",
     subheadline:
-      "Crumbling stairs are a safety hazard. We replace and repair walkways and stairs across Seattle.",
-    heroImage: "/images/walkways-stairs/walkways_stairs_1_blue_house.jpeg",
-    galleryTitle: "Recent Stairs & Walkway Work",
+      "Crumbling front steps? We replace and repair concrete stairs and walkways across\u00A0Seattle.",
+    hero: {
+      kind: "pair",
+      before: {
+        src: "/images/before-after/before-stairs.jpeg",
+        alt: "Front entry steps with cracked, crumbling concrete treads",
+      },
+      after: {
+        src: "/images/before-after/after-stairs.jpeg",
+        alt: "The same front entry steps with new, smooth concrete",
+      },
+      caption: "The same front entry, before and after our work.",
+    },
+    messagePrompt: "How many steps, what is cracked or loose, and how the crew can reach them.",
+    photoTip: "One photo of the whole entry and one close-up of the damage are enough to start.",
+    galleryTitle: "Recent steps and walkway work",
     defaultProjectType: "walkway-stairs",
-    trustBadges: [
-      "100+ Five-Star Reviews",
-      "Licensed & Insured",
-      "35+ Years Experience",
-      "Free Estimates",
-    ],
     reviews: [
+      { author: "James R." },
+      { author: "Lisa M." },
+      { author: "Aimee K." },
       {
-        text: "Chris and his guys were stellar. On time, kind and courteous, with competitive pricing. The stairway wall repair and step refinishing were done very well.",
-        author: "Matt C.",
-      },
-      {
-        text: "Had our front walkway and stairs replaced. The crew was efficient, cleaned up after themselves, and the result exceeded our expectations.",
-        author: "James R.",
-      },
-      {
-        text: "Portal just finished a new sidewalk and stairs for me. It all looks great! Chris was professional, friendly, and reliable.",
-        author: "T. Adams",
-      },
-      {
-        text: "Portal rescued us from a botched concrete pour job and left gleaming new stairs in place of their crumbly old predecessors. Highly recommend!",
         author: "Chinmay B.",
-      },
-      {
-        text: "Chris' team did several projects for us. Demoed our concrete stairs and rebuilt new ones, skimmed the walkway. Excellent and professional.",
-        author: "Mark.",
-      },
-      {
-        text: "Portal built a walkway in our garden and shored up some poorly constructed stairs. They provided helpful advice and came up with a more economical option.",
-        author: "Aimee K.",
+        excerpt:
+          "They rescued us from a botched concrete pour job (we were without stairs for WEEKS!) and left gleaming new stairs and a retaining wall in place of their crumbly old predecessors.",
       },
     ],
-    galleryImages: [
-      "/images/walkways-stairs/walkways_stairs_1_blue_house.jpeg",
-      "/images/walkways-stairs/wix_pretty_stairs.jpeg",
-      "/images/walkways-stairs/wix_more_pretty_stairs.jpeg",
-      "/images/before-after/after-stairs2.jpeg",
+    gallery: [
+      { src: "/images/walkways-stairs/walkways_stairs_1_blue_house.jpeg", alt: "New concrete steps and low walls in a backyard" },
+      { src: "/images/walkways-stairs/wix_pretty_stairs.jpeg", alt: "Long concrete stairway with a railing up a rockery" },
+      { src: "/images/walkways-stairs/wix_overlay_walkway.jpeg", alt: "Concrete walkway and steps along the side of a house" },
+      { src: "/images/before-after/after-stairs2.jpeg", alt: "New concrete front steps and landing at a white door" },
     ],
     seo: {
-      title:
-        "Seattle Concrete Stairs & Walkway Repair - Free Estimate | Portal",
+      title: "Seattle Concrete Stairs & Walkway Repair - Free Estimate | Portal",
       description:
         "Concrete stair replacement and walkway repair in Seattle. Fix crumbling steps before they become a hazard. 100+ five-star reviews. Call (206) 829-6396.",
       canonical: "https://buildwithportal.com/lp/stairs",
@@ -177,49 +182,35 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
   },
   estimate: {
     slug: "estimate",
-    headline: "Seattle's Most Trusted Concrete\u00A0Contractor",
+    headline: "Seattle concrete\ncontractor",
     subheadline:
-      "Tell us about your project and we will call you back within a couple hours. No pressure, no obligation.",
-    heroImage: "/images/team/team_3_job_site.jpeg",
-    galleryTitle: "Recent Work",
+      "Driveways, patios, steps, retaining walls and repairs. Tell us about your project and Chris will call you\u00A0back.",
+    hero: {
+      kind: "single",
+      photo: {
+        src: "/images/team/team_3_job_site.jpeg",
+        alt: "The Portal crew pouring and finishing concrete on a job site",
+      },
+    },
+    messagePrompt: "What you want built or fixed, and roughly how big it is.",
+    photoTip: "No measurements yet? A short description is enough to start.",
+    galleryTitle: "Recent work",
     defaultProjectType: "",
-    trustBadges: [
-      "100+ Five-Star Reviews",
-      "Licensed & Insured",
-      "35+ Years Experience",
-      "Year-Round Service",
-    ],
     reviews: [
       {
-        text: "The professionalism and quality of work were top notch!",
-        author: "Raam W.",
-      },
-      {
-        text: "Consistent quality and a crew that actually cares about doing things right.",
-        author: "Karen P.",
-      },
-      {
-        text: "Very communicative and trustworthy concrete contractor! Fair pricing and fast results!",
-        author: "Tim E.",
-      },
-      {
-        text: "Chris and his crew were stellar. On time, kind and courteous, with competitive pricing.",
-        author: "Matt C.",
-      },
-      {
-        text: "Second time using Portal and they delivered again. Consistent quality and a crew that actually cares.",
-        author: "Karen P.",
-      },
-      {
-        text: "Portal was the most professional by far. Fair price, great communication, beautiful finished product.",
         author: "Sarah K.",
+        excerpt:
+          "Portal was the most professional by far. Fair price, great communication, beautiful finished product.",
       },
+      { author: "Raam W.", excerpt: "The professionalism and quality of work were top notch!" },
+      { author: "Karen P." },
+      { author: "Tim E." },
     ],
-    galleryImages: [
-      "/images/driveways/driveway_4_big_house.jpeg",
-      "/images/patios/patio_3_fountain.jpeg",
-      "/images/walkways-stairs/wix_pretty_stairs.jpeg",
-      "/images/walls/walls_7_retaining_wall.jpeg",
+    gallery: [
+      { src: "/images/driveways/driveway_4_big_house.jpeg", alt: "New concrete driveway curving from the street to a home" },
+      { src: "/images/patios/patio_1_bw_chairs.jpeg", alt: "Concrete patio scored in large squares" },
+      { src: "/images/walkways-stairs/wix_pretty_stairs.jpeg", alt: "Long concrete stairway with a railing up a rockery" },
+      { src: "/images/walls/walls_7_retaining_wall.jpeg", alt: "Poured concrete retaining wall along a garden" },
     ],
     seo: {
       title: "Free Concrete Estimate Seattle | Portal",
@@ -230,49 +221,35 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
   },
   "retaining-walls": {
     slug: "retaining-walls",
-    headline: "Seattle Retaining Wall\u00A0Contractor",
+    headline: "Concrete retaining\nwalls in Seattle",
     subheadline:
-      "Poured concrete walls on real footings, built for Seattle slopes and wet winters. Same crew, owner on site.",
-    heroImage: "/images/walls/walls_7_retaining_wall.jpeg",
-    galleryTitle: "Recent Retaining Wall Work",
+      "Poured concrete walls on real footings, built for Seattle slopes and wet winters. Same crew, with owner Chris on\u00A0site.",
+    hero: {
+      kind: "single",
+      photo: {
+        src: "/images/walls/walls_5_blue_slope.jpeg",
+        alt: "New poured concrete retaining wall holding a sloped front yard",
+      },
+    },
+    messagePrompt: "Rough height and length, what sits uphill, and whether there is a wall there now.",
+    photoTip: "A photo from each end of the wall helps Chris see the slope.",
+    galleryTitle: "Recent retaining wall work",
     defaultProjectType: "retaining-wall",
-    trustBadges: [
-      "100+ Five-Star Reviews",
-      "Licensed & Insured",
-      "35+ Years Experience",
-      "Free Estimates",
-    ],
     reviews: [
+      { author: "David H." },
+      { author: "Tom V." },
+      { author: "Brooke C." },
       {
-        text: "Portal replaced our crumbling retaining wall. They handled the permits, kept us informed every step of the way, and the wall looks incredible.",
-        author: "David H.",
-      },
-      {
-        text: "Portal and its owner, Chris, did an amazing job constructing a concrete retaining wall on our property. Chris was great to work with, always communicated in a timely manner, explained everything clearly, and offered competitive pricing. The Portal team's execution truly exceeded our expectations. We'd highly recommend Portal to all of our friends and family.",
         author: "Jordan G.",
-      },
-      {
-        text: "Chris at Portal gave a thorough consult on our retaining wall project to ensure we were on the same page before it started. He was very communicative throughout the project. Him and the crew did great in building a challenging new retaining wall. Would recommend for any concrete project.",
-        author: "Brooke C.",
-      },
-      {
-        text: "We had an excellent experience with Portal. Chris and his crew built a U-shaped 24 foot long retaining wall and concrete steps. They took particular care in getting the forms just right, and it shows in the end product. Professional and easy to communicate with.",
-        author: "Tom V.",
-      },
-      {
-        text: "Chris and the Portal gang did a beautiful job for us on a supporting wall for a new fence. I especially appreciate Chris's commitment to meeting our requirements for this job, which were pretty tough. Highly recommended!",
-        author: "Ray B.",
-      },
-      {
-        text: "We were very impressed with Chris and his team. The cost to have an old driveway demolished and a new concrete driveway, retaining wall, and steps added was quite reasonable. They did a beautiful job! The front of the house has never looked better. Done on time with no unexpected expense.",
-        author: "Susan W.",
+        excerpt:
+          "Portal and its owner, Chris, did an amazing job constructing a concrete retaining wall on our property.",
       },
     ],
-    galleryImages: [
-      "/images/walls/walls_7_retaining_wall.jpeg",
-      "/images/walls/walls_5_blue_slope.jpeg",
-      "/images/walls/walls_11_grass_long.jpeg",
-      "/images/walls/walls_10_step_down.jpeg",
+    gallery: [
+      { src: "/images/walls/walls_7_retaining_wall.jpeg", alt: "Poured concrete retaining wall along a garden" },
+      { src: "/images/walls/walls_11_grass_long.jpeg", alt: "Long low concrete wall and steps beside a lawn" },
+      { src: "/images/walls/walls_10_step_down.jpeg", alt: "Concrete walls and steps stepping down a slope" },
+      { src: "/images/walkways-stairs/walkways_stairs_1_blue_house.jpeg", alt: "Low concrete walls and steps in a backyard" },
     ],
     seo: {
       title: "Seattle Retaining Wall Contractor - Free Estimate | Portal",
@@ -283,49 +260,40 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
   },
   repair: {
     slug: "repair",
-    headline: "Seattle Concrete Repair Before You\u00A0Replace",
+    headline: "Concrete repair\nin Seattle",
     subheadline:
-      "Cracked steps, walkways and driveways repaired and reconditioned. We'll tell you honestly whether repair or replacement is the right call.",
-    heroImage: "/images/before-after/after-stairs2.jpeg",
-    galleryTitle: "Recent Repair Work",
+      "Cracked steps, walkways and driveways repaired and reconditioned. Chris will tell you plainly whether a repair will hold or a section needs\u00A0replacing.",
+    hero: {
+      kind: "pair",
+      before: {
+        src: "/images/before-after/before-stairs.jpeg",
+        alt: "Front entry steps with cracked, crumbling concrete treads",
+      },
+      after: {
+        src: "/images/before-after/after-stairs.jpeg",
+        alt: "The same front entry steps with new, smooth concrete",
+      },
+      caption: "The same front entry, before and after our work.",
+    },
+    messagePrompt: "What is cracking, flaking or settling, and about how big the area is.",
+    photoTip: "One photo of the whole area and one close-up of the damage are enough to start.",
+    galleryTitle: "Recent steps and walkway work",
     defaultProjectType: "repair",
-    trustBadges: [
-      "100+ Five-Star Reviews",
-      "Licensed & Insured",
-      "35+ Years Experience",
-      "Free Estimates",
-    ],
     reviews: [
+      { author: "Lisa M." },
+      { author: "Elizabeth M." },
+      { author: "Urban Storage" },
       {
-        text: "Chris and his guys were stellar. On time, kind and courteous, with competitive pricing. This job was repairing a broken concrete stairway wall and refinishing the beat up steps. Both parts were done very well. Highly recommend.",
         author: "Matt C.",
-      },
-      {
-        text: "Portal repaired our uneven sidewalks at a very reasonable cost! What sets a great organization apart is how hiccups are handled when they come up. Portal did a great job handling things and were generally very communicative.",
-        author: "Elizabeth M.",
-      },
-      {
-        text: "Great service from Chris and the team on some crack repairs to our foundation. Would recommend them if you are looking for any concrete work.",
-        author: "Ryan N.",
-      },
-      {
-        text: "Portal replaced and resurfaced a portion of our concrete stairs and landing. Chris and team were courteous, professional, and efficient. I would highly recommend their services.",
-        author: "Lisa M.",
-      },
-      {
-        text: "Chris and his team did a great job helping to repair our driveway. He was able to find a perfect color match and was very quick with the repair.",
-        author: "Urban Storage",
-      },
-      {
-        text: "Chris has been the best in response to my small concrete jobs. He has worked on several of my Moms rentals that needed concrete repairs. I will always call Portal.",
-        author: "Marilyn C.",
+        excerpt:
+          "This job was repairing a broken concrete stairway wall and refinishing the beat up steps. Both parts were done very well.",
       },
     ],
-    galleryImages: [
-      "/images/before-after/after-stairs.jpeg",
-      "/images/before-after/after-stairs2.jpeg",
-      "/images/before-after/after-stairs3.jpeg",
-      "/images/before-after/after-stairs4.jpeg",
+    gallery: [
+      { src: "/images/before-after/after-stairs2.jpeg", alt: "New concrete front steps and landing at a white door" },
+      { src: "/images/walkways-stairs/wix_overlay_walkway.jpeg", alt: "Concrete walkway and steps along the side of a house" },
+      { src: "/images/walkways-stairs/wix_long_stairs.jpeg", alt: "Concrete stairway between two concrete walls" },
+      { src: "/images/walkways-stairs/walkways_stairs_1_blue_house.jpeg", alt: "New concrete steps and low walls in a backyard" },
     ],
     seo: {
       title: "Seattle Concrete Repair - Free Estimate | Portal",
