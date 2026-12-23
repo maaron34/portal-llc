@@ -444,7 +444,7 @@ function LeadForm({
 
 const STEPS = [
   { title: "Send the form", desc: "Tell us what you want built or fixed." },
-  { title: "Chris calls you back", desc: "Within 24 hours." },
+  { title: "Chris calls you back", desc: "Usually within 24 hours." },
   { title: "You get a free estimate", desc: "It starts with a phone or video call. Chris visits the site if the job needs it." },
   { title: "We schedule the work", desc: "Same crew every time, with Chris on site." },
 ];
@@ -594,7 +594,7 @@ export default function LandingPage() {
                     Request received
                   </h2>
                   <p className="text-portal-gray mb-4">
-                    Chris will call you back within 24 hours. You can also reach us now.
+                    Chris will call you back, usually within 24 hours. You can also reach us now.
                   </p>
                   <a
                     href={BUSINESS.phoneHref}
