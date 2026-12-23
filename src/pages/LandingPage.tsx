@@ -615,7 +615,7 @@ export default function LandingPage() {
                     Get a free estimate
                   </h2>
                   <p className="text-sm text-portal-mid mb-5">
-                    No obligation. We start with a phone or video call.
+                    No obligation. We start with a phone or video{"\u00A0"}call.
                   </p>
                   <LeadForm page={page} onSubmit={handleFormSubmit} submitting={submitting} error={error} />
                 </div>
