@@ -17,6 +17,7 @@ import { submitLead } from "../lib/lead-capture";
 import { funnel } from "../lib/funnel";
 import { ESTIMATE_FORM_ID, ESTIMATE_HEADING_ID, goToEstimateForm } from "../lib/estimate-form";
 import PhotoUpload from "../components/PhotoUpload";
+import NotFound from "./NotFound";
 import { FORM_VERSION, HEARD_ABOUT_OPTIONS, SELECT_ARROW_CLASS, fullAddress, isUsPhone } from "../lib/lead-fields";
 
 type FormData = {
@@ -486,13 +487,7 @@ export default function LandingPage() {
     if (submitted) doneHeading.current?.focus();
   }, [submitted]);
 
-  if (!page) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-portal-mid text-lg">Page not found.</p>
-      </div>
-    );
-  }
+  if (!page) return <NotFound />;
 
   const handleFormSubmit = async (data: FormData) => {
     // A second tap while the first request is in flight must not send twice.
@@ -670,7 +665,7 @@ export default function LandingPage() {
           <section className="py-12 sm:py-16 bg-portal-cream">
             <div className="max-w-6xl mx-auto px-4 sm:px-6">
               <h2 className="text-2xl sm:text-3xl font-bold text-portal-dark mb-8">
-                What Seattle homeowners say
+                What Seattle homeowners{"\u00A0"}say
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {moreReviews.slice(0, 3).map((review) => (
@@ -715,7 +710,7 @@ export default function LandingPage() {
         {/* Closing band */}
         <section className="py-12 sm:py-16 bg-portal-dark text-white">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-2xl sm:text-3xl font-bold mb-6">Talk to Chris about your project</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold mb-6">Talk to Chris about your{"\u00A0"}project</h2>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <a
                 href={`#${ESTIMATE_FORM_ID}`}
@@ -739,7 +734,9 @@ export default function LandingPage() {
               </a>
             </p>
             <p className="text-white/60 text-sm mt-4">
-              Portal | Licensed, bonded and insured | {BUSINESS.license} | Seattle, WA
+              Licensed, bonded and insured
+              <br />
+              WA contractor license {BUSINESS.license}
             </p>
           </div>
         </section>

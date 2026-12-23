@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import ContactBar from "./components/ContactBar";
+import NotFound from "./pages/NotFound";
 import Home from "./pages/Home";
 import Services from "./pages/Services";
 import ServiceDetail from "./pages/ServiceDetail";
@@ -145,6 +146,7 @@ function AppRoutes() {
                   <Route path="/year-round" element={<YearRound />} />
                   <Route path="/terms" element={<Terms />} />
                   <Route path="/concrete-contractor/:slug" element={<NeighborhoodPage />} />
+                  <Route path="*" element={<NotFound />} />
                 </Routes>
               </main>
               <Footer />

@@ -79,7 +79,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     },
     messagePrompt: "Rough size, slope, and what is wrong with the driveway now.",
     photoTip: "A wide photo from the street helps Chris see the slope, the garage and the curb.",
-    galleryTitle: "Recent driveway work",
+    galleryTitle: "Recent driveway\u00A0work",
     defaultProjectType: "driveway",
     reviews: [
       { author: "Mike L." },
@@ -115,7 +115,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     },
     messagePrompt: "Rough size, the finish you have in mind, and how the crew can reach the yard.",
     photoTip: "Mention any gate or stairs between the street and your yard.",
-    galleryTitle: "Recent patio work",
+    galleryTitle: "Recent patio\u00A0work",
     defaultProjectType: "patio",
     reviews: [
       { author: "Linda M." },
@@ -155,7 +155,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     },
     messagePrompt: "How many steps, what is cracked or loose, and how the crew can reach them.",
     photoTip: "One photo of the whole entry and one close-up of the damage are enough to start.",
-    galleryTitle: "Recent steps and walkway work",
+    galleryTitle: "Recent steps and walkway\u00A0work",
     defaultProjectType: "walkway-stairs",
     reviews: [
       { author: "James R." },
@@ -194,7 +194,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     },
     messagePrompt: "What you want built or fixed, and roughly how big it is.",
     photoTip: "No measurements yet? A short description is enough to start.",
-    galleryTitle: "Recent work",
+    galleryTitle: "Recent\u00A0work",
     defaultProjectType: "",
     reviews: [
       {
@@ -233,7 +233,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     },
     messagePrompt: "Rough height and length, what sits uphill, and whether there is a wall there now.",
     photoTip: "A photo from each end of the wall helps Chris see the slope.",
-    galleryTitle: "Recent retaining wall work",
+    galleryTitle: "Recent retaining wall\u00A0work",
     defaultProjectType: "retaining-wall",
     reviews: [
       { author: "David H." },
@@ -277,7 +277,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     },
     messagePrompt: "What is cracking, flaking or settling, and about how big the area is.",
     photoTip: "One photo of the whole area and one close-up of the damage are enough to start.",
-    galleryTitle: "Recent steps and walkway work",
+    galleryTitle: "Recent steps and walkway\u00A0work",
     defaultProjectType: "repair",
     reviews: [
       { author: "Lisa M." },
