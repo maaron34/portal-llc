@@ -115,7 +115,7 @@ export default function PhotoUpload({ leadId, token }: { leadId?: string; token?
         <p className="flex items-start gap-2 text-portal-dark">
           <CheckCircle size={20} className="mt-0.5 shrink-0 text-green-600" />
           <span>
-            We got your {anyFile ? "files" : "photos"} and Chris will be in touch.
+            We got your {anyFile ? "files" : "photos"} and we will be in touch.
           </span>
         </p>
       ) : (

@@ -139,6 +139,16 @@ export const SERVICES: Service[] = [
       "Erosion control",
       "Seawall & bulkhead repair",
     ],
+    extras: {
+      title: "What to have ready for an estimate",
+      items: [
+        "The rough height and length of the wall",
+        "What sits uphill of it: a lawn, a driveway, a fence or a building",
+        "Whether a wall is there now, and what it is made of",
+        "How the crew can reach the yard from the street",
+        "A photo from each end of the wall, so we can see the slope",
+      ],
+    },
     note: "Walls over 4 feet typically require permits and may need engineering. We work with structural requirements and coordinate with engineers when needed.",
     galleryImages: [
       "/images/walls/walls_2_base.jpeg",

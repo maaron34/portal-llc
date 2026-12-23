@@ -107,7 +107,7 @@ export default function About() {
           </h1>
           <p className="text-portal-mid text-lg mb-12">
             Seattle residential concrete contractor. Family operation,
-            owner on every job, year-round work.
+            year-round work.
           </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-12 items-start">
@@ -183,7 +183,7 @@ export default function About() {
                 shows up.
               </p>
               <p>
-                Chris visits every job site. You're not handing your project
+                You're not handing your project
                 off to a random subcontractor or a different crew than the
                 one that gave you the estimate. The same faces show up on day
                 one as on the day we hand it over.

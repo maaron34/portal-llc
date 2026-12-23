@@ -37,6 +37,8 @@ Use these wordings exactly. They were sourced for the ad batch of 2026-11-17, wi
 - Financing of any kind.
 - Slab lifting or drainage work. Portal does not do them.
 - "4.9 stars" or "95+ reviews". Both are retired.
+- Chris, or the owner, on site at every job. Say "the same crew" instead.
+- Chris named as the person who calls back, visits or gives the estimate. Say "we" ("We call you back"), so someone else can handle sales later. Reviews that name Chris stay word for word.
 - Any number, result or comparison you cannot point to a source for.
 
 ## Quoting customers
