@@ -63,6 +63,9 @@ describe("ad landing pages", () => {
         expect(text, page.slug).not.toMatch(/[—!]/);
       }
       expect(page.headline.split("\n"), `${page.slug}: headline is two hand-broken lines`).toHaveLength(2);
+      for (const line of page.headline.split("\n")) {
+        expect(line.trim().split(" ").length, `${page.slug}: "${line}" is one word alone`).toBeGreaterThan(1);
+      }
       // Sentence case: after the first word, only proper nouns are capitalized.
       const rest = page.headline.split(/\s+/).slice(1);
       for (const word of rest) {

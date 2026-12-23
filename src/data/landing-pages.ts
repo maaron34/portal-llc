@@ -182,7 +182,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
   },
   estimate: {
     slug: "estimate",
-    headline: "Seattle concrete\ncontractor",
+    headline: "Concrete contractor\nin Seattle",
     subheadline:
       "Driveways, patios, steps, retaining walls and repairs. Tell us about your project and Chris will call you\u00A0back.",
     hero: {

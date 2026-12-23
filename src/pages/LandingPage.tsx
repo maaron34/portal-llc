@@ -339,7 +339,6 @@ function LeadForm({
             name="address"
             required
             autoComplete="address-line1"
-            aria-describedby={id("address-why")}
             value={formState.address}
             onChange={handleChange}
             className={inputClass}
@@ -360,9 +359,6 @@ function LeadForm({
             className={inputClass}
           />
         </div>
-        <p id={id("address-why")} className="sm:col-span-3 -mt-2 text-sm text-portal-mid">
-          Chris looks up the property before he calls.
-        </p>
       </div>
 
       <div>
@@ -447,8 +443,8 @@ function LeadForm({
 }
 
 const STEPS = [
-  { title: "Send the form", desc: "Tell us about the project. It takes about a minute." },
-  { title: "Chris calls you back", desc: "Within 24 hours, and usually sooner." },
+  { title: "Send the form", desc: "Tell us what you want built or fixed." },
+  { title: "Chris calls you back", desc: "Within 24 hours." },
   { title: "You get a free estimate", desc: "It starts with a phone or video call. Chris visits the site if the job needs it." },
   { title: "We schedule the work", desc: "Same crew every time, with Chris on site." },
 ];
