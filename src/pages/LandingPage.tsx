@@ -566,7 +566,7 @@ export default function LandingPage() {
         <section className="pt-8 pb-12 sm:pt-12 sm:pb-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-8 lg:items-start">
             <div>
-              <h1 className="text-[1.75rem] sm:text-4xl xl:text-5xl font-extrabold text-portal-dark leading-tight mb-3 whitespace-pre-line">
+              <h1 className="text-[1.75rem] sm:text-4xl font-extrabold text-portal-dark leading-tight mb-3 whitespace-pre-line">
                 {page.headline}
               </h1>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-portal-dark mb-4">
