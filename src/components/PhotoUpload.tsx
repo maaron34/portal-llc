@@ -122,7 +122,7 @@ export default function PhotoUpload({ leadId, token }: { leadId?: string; token?
         <>
           <p className="font-semibold text-portal-dark">Have photos or plans?</p>
           <p className="mt-1 text-sm text-portal-mid">
-            Add a few to help us estimate the job. Optional.
+            Add a few to help us estimate the job.
           </p>
         </>
       )}
