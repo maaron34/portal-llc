@@ -35,7 +35,7 @@ export default function Contact() {
     const message = formData.get("message") as string;
 
     if (!isUsPhone(phone)) {
-      setError("Please enter a 10-digit phone number so Chris can reach you.");
+      setError("Please enter a 10-digit phone number so we can reach you.");
       setSubmitting(false);
       return;
     }
