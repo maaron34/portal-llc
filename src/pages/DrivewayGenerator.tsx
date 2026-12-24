@@ -465,7 +465,7 @@ export default function DrivewayGenerator() {
   const estimateBlock = (
     <>
       {estimate === "sent" ? (
-        <p role="status">Chris has your request and will be in touch.</p>
+        <p role="status">We have your request and will be in touch.</p>
       ) : (
         <button className="dg-btn" type="button" onClick={askForEstimate} disabled={estimate === "sending"}>
           Get a free estimate
@@ -606,7 +606,7 @@ export default function DrivewayGenerator() {
           {view === "failed" && (
             <div className="dg-screen">
               <h2>We could not make your picture</h2>
-              <p>{photoOnFile ? "Chris has your photo and can still give you a free estimate." : "Chris can still give you a free estimate."}</p>
+              <p>{photoOnFile ? "We have your photo and can still give you a free estimate." : "We can still give you a free estimate."}</p>
               {estimateBlock}
               <button className="dg-link" type="button" onClick={startOver}>
                 Try another photo
@@ -617,7 +617,7 @@ export default function DrivewayGenerator() {
           {view === "limit" && (
             <div className="dg-screen">
               <h2>{limit === "cap" ? "The generator is full for today" : "That is all the pictures for today"}</h2>
-              <p>{photoOnFile ? "Chris has your photo and can still give you a free estimate." : "Chris can still give you a free estimate."}</p>
+              <p>{photoOnFile ? "We have your photo and can still give you a free estimate." : "We can still give you a free estimate."}</p>
               {estimateBlock}
             </div>
           )}
