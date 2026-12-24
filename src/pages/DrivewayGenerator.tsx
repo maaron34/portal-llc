@@ -596,7 +596,7 @@ export default function DrivewayGenerator() {
               <BeforeAfter result={result} onStale={refreshLinks} />
               <p>Drag across the picture to compare</p>
               {estimateBlock}
-              <p className="dg-fine">An AI concept picture. Chris confirms the design, size and finish on site.</p>
+              <p className="dg-fine">An AI concept picture. We confirm the design, size, and finish with you before any work starts.</p>
               <button className="dg-link" type="button" onClick={startOver}>
                 Try another photo
               </button>

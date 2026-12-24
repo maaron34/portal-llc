@@ -32,7 +32,7 @@ export const SERVICES: Service[] = [
     process: {
       title: "Our Process",
       steps: [
-        "Estimate visit - we walk the site and provide a written quote",
+        "Estimate - we work from photos, a video call, or a visit, and send a written quote",
         "Scheduling - we agree on a clear start date up front",
         "Demo - remove existing concrete or prep the area",
         "Base prep - grade, compact, prepare substrate",
@@ -254,7 +254,7 @@ export const SERVICES: Service[] = [
     process: {
       title: "Our Process",
       steps: [
-        "On-site assessment - we measure the slope and map the low and high spots",
+        "Assessment - we measure the slope and map the low and high spots",
         "Diagnose the cause - if water is moving the slab, we tell you before any leveling starts",
         "Prep and grind - remove high spots and clean the surface for a solid bond",
         "Level - pour self-leveling underlayment or patch to a flat plane",

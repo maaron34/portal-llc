@@ -96,7 +96,7 @@ Headlines (pick all; Google rotates them):
 Concrete Repair in Seattle
 Cracked or Sinking Concrete?
 Local, Licensed, Insured
-Free On-Site Estimate
+Free Estimate, No Obligation
 West Seattle Concrete Crew
 Driveway and Walkway Repair
 Repair or Replace, Your Call
@@ -128,7 +128,7 @@ Headlines:
 ```
 Concrete Driveways in Seattle
 New or Replacement Driveways
-Free On-Site Estimate
+Free Estimate, No Obligation
 Local, Licensed, Insured
 Driveway Removal and Pour
 Curb Cuts and ADU Pads
@@ -162,7 +162,7 @@ Headlines:
 Concrete Patios in Seattle
 Backyard Patios That Last
 Broom, Stamped or Exposed
-Free On-Site Estimate
+Free Estimate, No Obligation
 Local, Licensed, Insured
 West Seattle Concrete Crew
 Patios Around Pools and Decks
@@ -193,7 +193,7 @@ Headlines:
 ```
 Concrete Steps and Walkways
 Front Steps Rebuilt Right
-Free On-Site Estimate
+Free Estimate, No Obligation
 Local, Licensed, Insured
 Sidewalks, Paths and Stairs
 West Seattle Concrete Crew
@@ -224,7 +224,7 @@ Headlines:
 Concrete Retaining Walls
 Seattle Retaining Wall Crew
 Replace a Failing Wall
-Free On-Site Estimate
+Free Estimate, No Obligation
 Local, Licensed, Insured
 Engineered for Seattle Slopes
 Text Chris a Photo for a Quote
@@ -257,7 +257,7 @@ Headlines:
 ```
 Seattle Concrete Contractor
 Driveways, Patios, Walls
-Free On-Site Estimate
+Free Estimate, No Obligation
 Local, Licensed, Insured
 West Seattle Concrete Crew
 Small Jobs Welcome

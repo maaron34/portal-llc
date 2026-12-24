@@ -121,8 +121,7 @@ export default function Contact() {
           </h1>
           <p className="text-xl text-portal-mid max-w-2xl mx-auto">
             Request an estimate or ask a question. We start with a phone or video
-            estimate, then follow up with an on-site visit. We typically respond
-            within 24 hours.
+            call, and we visit if the job needs it.
           </p>
         </div>
       </section>
@@ -139,8 +138,7 @@ export default function Contact() {
                     Thanks for reaching out!
                   </h2>
                   <p className="text-green-700">
-                    We received your message and will get back to you within
-                    24 hours. You can also reach us at{" "}
+                    We received your message and will get back to you. You can also reach us at{" "}
                     <a href={BUSINESS.phoneHref} className="underline">
                       {BUSINESS.phone}
                     </a>

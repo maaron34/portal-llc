@@ -83,7 +83,7 @@ export const PAGE_SEO: Record<string, PageSEO> = {
   contact: {
     title: "Contact Portal | Free Concrete Estimate Seattle",
     description:
-      "Request a free estimate or ask a question. We typically respond within 24 hours. Call (206) 829-6396 or fill out our contact form.",
+      "Request a free estimate or ask a question. We start with a phone or video call. Call (206) 829-6396 or fill out our contact form.",
     canonical: "https://buildwithportal.com/contact/",
   },
   yearRound: {

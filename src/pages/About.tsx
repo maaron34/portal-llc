@@ -174,12 +174,10 @@ export default function About() {
                 How we work
               </h2>
               <p>
-                Every estimate is free and on-site — there's no way to
-                accurately price residential concrete without seeing the lot,
-                the access, the existing slab, and the drainage. You'll have
-                a written, line-item quote within 48 hours of the visit, with
-                the timeline, materials, and finished look explained in plain
-                language. No "ballpark" numbers that triple when the truck
+                Every estimate is free. We work from photos, a video call, or
+                a visit, depending on the job. You get a written, line-item
+                quote with the timeline, materials, and finished look
+                explained in plain language. No "ballpark" numbers that triple when the truck
                 shows up.
               </p>
               <p>
