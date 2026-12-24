@@ -78,7 +78,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
       },
     },
     messagePrompt: "Rough size, slope, and what is wrong with the driveway now.",
-    photoTip: "A wide photo from the street helps us see the slope, the garage and the curb.",
+    photoTip: "A wide photo from the street helps us see the slope, the garage, and the curb.",
     galleryTitle: "Recent driveway\u00A0work",
     defaultProjectType: "driveway",
     reviews: [
@@ -104,7 +104,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "patios",
     headline: "Concrete patios\nin Seattle",
     subheadline:
-      "Custom patios poured to last, in the finish you want. We walk you through broom finish, exposed aggregate and stamped\u00A0options.",
+      "Custom patios poured to last, in the finish you want. We walk you through broom finish, exposed aggregate, and stamped\u00A0options.",
     hero: {
       kind: "single",
       photo: {
@@ -184,7 +184,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "estimate",
     headline: "Concrete contractor\nin Seattle",
     subheadline:
-      "Driveways, patios, steps, retaining walls and repairs. Tell us about your project and we will call you\u00A0back.",
+      "Driveways, patios, steps, retaining walls, and repairs. Tell us about your project and we will call you\u00A0back.",
     hero: {
       kind: "single",
       photo: {
@@ -262,7 +262,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     slug: "repair",
     headline: "Concrete repair\nin Seattle",
     subheadline:
-      "Cracked steps, walkways and driveways repaired and reconditioned. We will tell you plainly whether a repair will hold or a section needs\u00A0replacing.",
+      "Cracked steps, walkways, and driveways repaired and reconditioned. We will tell you plainly whether a repair will hold or a section needs\u00A0replacing.",
     hero: {
       kind: "pair",
       before: {
@@ -275,7 +275,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
       },
       caption: "The same front entry, before and after our work.",
     },
-    messagePrompt: "What is cracking, flaking or settling, and about how big the area is.",
+    messagePrompt: "What is cracking, flaking, or settling, and about how big the area is.",
     photoTip: "One photo of the whole area and one close-up of the damage are enough to start.",
     galleryTitle: "Recent steps and walkway\u00A0work",
     defaultProjectType: "repair",
@@ -298,7 +298,7 @@ export const LANDING_PAGES: Record<string, LandingPageData> = {
     seo: {
       title: "Seattle Concrete Repair - Free Estimate | Portal",
       description:
-        "Concrete crack repair and reconditioning for Seattle steps, walkways and driveways, often far less than replacement. 100+ five-star reviews. Call (206) 829-6396.",
+        "Concrete crack repair and reconditioning for Seattle steps, walkways, and driveways, often far less than replacement. 100+ five-star reviews. Call (206) 829-6396.",
       canonical: "https://buildwithportal.com/lp/repair",
     },
   },

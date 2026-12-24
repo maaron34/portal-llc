@@ -131,7 +131,7 @@ await page.getByText("Here is your front steps idea").waitFor({ timeout: 20_000 
 check("refresh on the result shows the result again, no new job", (await state()).jobs.length === 1);
 
 await page.getByRole("button", { name: "Get a free estimate" }).click();
-await page.getByText("Chris has your request").waitFor();
+await page.getByText("We have your request").waitFor();
 await shot("09-estimate-requested");
 s = await state();
 check("estimate request went through submit-lead, marked as such", String(s.submissions.at(-1).source).includes("estimate request"), s.submissions.at(-1).source);
@@ -160,7 +160,7 @@ s = await state();
 const movedJob = s.jobs.at(-1);
 check("moved picture: two calls, then failed, nothing shown", movedJob.calls === 2 && movedJob.status === "failed" && movedJob.outcome === "moved" && !movedJob.result_path, `${movedJob.calls} calls, ${movedJob.outcome}`);
 await page.getByRole("button", { name: "Get a free estimate" }).click();
-await page.getByText("Chris has your request").waitFor();
+await page.getByText("We have your request").waitFor();
 check("failure screen still takes an estimate request", true);
 
 // ---- 4. One retry, then fine ---------------------------------------------------
@@ -187,7 +187,7 @@ s = await state();
 check("refused requests reserved no calls", s.calls_reserved === before, `${before} -> ${s.calls_reserved}`);
 check("refused requests still left the photo on the lead", s.leads.at(-1).photos.length === 1 && s.leads.at(-2).photos.length === 1);
 await page.getByRole("button", { name: "Get a free estimate" }).click();
-await page.getByText("Chris has your request").waitFor();
+await page.getByText("We have your request").waitFor();
 
 console.log(`\ncalls reserved in this run: ${(await state()).calls_reserved}`);
 await browser.close();

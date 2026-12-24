@@ -34,6 +34,8 @@ Use these wordings exactly. They were sourced for the ad batch of 2026-11-17, wi
 ## Claims you cannot use
 
 - Prices, price ranges, start dates or timelines.
+- A reply time or a quote time, such as "within 24 hours" or "within 48 hours".
+- An on-site estimate or a site visit every time. Estimates sometimes come from photos or video. Say "Free estimate" or "We visit if the job needs it."
 - Financing of any kind.
 - Slab lifting or drainage work. Portal does not do them.
 - "4.9 stars" or "95+ reviews". Both are retired.

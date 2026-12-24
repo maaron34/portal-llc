@@ -444,7 +444,7 @@ function LeadForm({
 
 const STEPS = [
   { title: "Send the form", desc: "Tell us what you want built or fixed." },
-  { title: "We call you back", desc: "Usually within 24 hours." },
+  { title: "We call you back", desc: "We ask a few questions about the job." },
   { title: "You get a free estimate", desc: "It starts with a phone or video call. We visit if the job needs it." },
   { title: "We schedule the work", desc: "The same crew, start to finish." },
 ];
@@ -594,7 +594,7 @@ export default function LandingPage() {
                     Request received
                   </h2>
                   <p className="text-portal-gray mb-4">
-                    We will call you back, usually within 24 hours. You can also reach us now.
+                    We will call you back. You can also reach us now.
                   </p>
                   <a
                     href={BUSINESS.phoneHref}
@@ -639,7 +639,7 @@ export default function LandingPage() {
               </ol>
 
               <p className="mt-6 mb-0 text-sm text-portal-mid">
-                Licensed, bonded and insured. WA contractor license {BUSINESS.license}. Owner Chris has{" "}
+                Licensed, bonded, and insured. WA contractor license {BUSINESS.license}. Owner Chris has{" "}
                 {BUSINESS.founderYearsExperience}+ years in construction.
               </p>
 
@@ -730,7 +730,7 @@ export default function LandingPage() {
               </a>
             </p>
             <p className="text-white/60 text-sm mt-4">
-              Licensed, bonded and insured
+              Licensed, bonded, and insured
               <br />
               WA contractor license {BUSINESS.license}
             </p>

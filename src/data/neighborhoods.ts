@@ -213,7 +213,7 @@ export const NEIGHBORHOODS: Neighborhood[] = [
       {
         question: "Our 1955 home has a settling foundation. Can you help?",
         answer:
-          "Yes. Foundation settling is one of the most common things we see in older Magnolia homes. We handle crack sealing, partial reinforcement, and replacing slabs that have settled. If water is causing the problem, we'll tell you and point you to a drainage specialist. We'll walk the perimeter with you at the estimate and tell you what we think is going on before quoting anything.",
+          "Yes. Foundation settling is one of the most common things we see in older Magnolia homes. We handle crack sealing, partial reinforcement, and replacing slabs that have settled. If water is causing the problem, we'll tell you and point you to a drainage specialist. We'll tell you what we think is going on before quoting anything.",
       },
       {
         question: "Do you do long driveways on Magnolia's larger lots?",
