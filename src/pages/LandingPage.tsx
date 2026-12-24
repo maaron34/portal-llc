@@ -639,7 +639,7 @@ export default function LandingPage() {
               </ol>
 
               <p className="mt-6 mb-0 text-sm text-portal-mid">
-                Licensed, bonded and insured. WA contractor license {BUSINESS.license}. Owner Chris has{" "}
+                Licensed, bonded, and insured. WA contractor license {BUSINESS.license}. Owner Chris has{" "}
                 {BUSINESS.founderYearsExperience}+ years in construction.
               </p>
 
@@ -730,7 +730,7 @@ export default function LandingPage() {
               </a>
             </p>
             <p className="text-white/60 text-sm mt-4">
-              Licensed, bonded and insured
+              Licensed, bonded, and insured
               <br />
               WA contractor license {BUSINESS.license}
             </p>
