@@ -135,7 +135,7 @@ export default function Contact() {
               {submitted ? (
                 <div className="bg-green-50 rounded-xl p-10 text-center">
                   <h2 className="text-2xl font-bold text-green-800 mb-3">
-                    Thanks for reaching out!
+                    Message received
                   </h2>
                   <p className="text-green-700">
                     We received your message and will get back to you. You can also reach us at{" "}

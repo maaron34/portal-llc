@@ -574,7 +574,7 @@ export default function DrivewayGenerator() {
                 </button>
               </form>
               <p className="dg-note">
-                Chris at Portal will see your photo and may call about a free estimate.
+                Portal will see your photo and may call about a free estimate.
               </p>
             </div>
           )}
