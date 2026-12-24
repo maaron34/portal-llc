@@ -67,7 +67,7 @@ export function landingReviews(page: LandingPageData): LandingReview[] {
 export const LANDING_PAGES: Record<string, LandingPageData> = {
   driveways: {
     slug: "driveways",
-    headline: "Driveway replacement\nin Seattle",
+    headline: "Concrete driveways\nin Seattle",
     subheadline:
       "We take out the old driveway and pour the new one, start to finish. The same crew every\u00A0time.",
     hero: {

@@ -547,8 +547,14 @@ export default function LandingPage() {
       <div className="bg-portal-dark text-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img src="/images/brand/portal-logo-new.jpeg" alt="Portal" className="h-8 w-auto rounded" />
-            <span className="font-bold text-base hidden sm:inline">Portal</span>
+            <img
+              src="/images/brand/portal-logo-small.webp"
+              alt="Portal Seattle Concrete"
+              width={320}
+              height={195}
+              className="h-12 sm:h-14 w-auto rounded-md bg-white p-1.5"
+            />
+            <span className="font-bold text-lg hidden sm:inline" aria-hidden="true">Portal Seattle Concrete</span>
           </div>
           <a
             href={BUSINESS.phoneHref}
