@@ -771,7 +771,7 @@ export default function LandingPage() {
             <a
               key={link.href}
               href={link.href}
-              className="px-[5px] min-[360px]:px-2 sm:px-3 py-3 text-white/80 text-[13px] min-[360px]:text-sm font-semibold no-underline hover:text-white transition-colors"
+              className="px-[5px] min-[375px]:px-2 sm:px-3 py-3 text-white/80 text-[13px] min-[375px]:text-sm font-semibold no-underline hover:text-white transition-colors"
             >
               {link.label}
             </a>
