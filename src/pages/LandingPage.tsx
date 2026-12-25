@@ -449,6 +449,14 @@ const STEPS = [
   { title: "We schedule the work", desc: "The same crew, start to finish." },
 ];
 
+const SITE_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/services/", label: "Services" },
+  { href: "/projects/", label: "Projects" },
+  { href: "/reviews/", label: "Reviews" },
+  { href: "/about/", label: "About" },
+];
+
 export default function LandingPage() {
   const { slug } = useParams<{ slug: string }>();
   const [submitted, setSubmitted] = useState(false);
@@ -543,19 +551,20 @@ export default function LandingPage() {
     <>
       <SEO seo={page.seo} />
 
-      {/* Top bar: logo and phone only. An ad page has one job. */}
+      {/* Top bar: logo and phone only. The logo goes to the homepage, for people
+          who want to look around before they ask for an estimate. */}
       <div className="bg-portal-dark text-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <a href="/" aria-label="Portal Seattle Concrete home" className="flex items-center gap-3 text-white no-underline">
             <img
               src="/images/brand/portal-logo-small.webp"
-              alt="Portal Seattle Concrete"
+              alt=""
               width={320}
               height={195}
               className="h-12 sm:h-14 w-auto rounded-md bg-white p-1.5"
             />
             <span className="font-bold text-lg hidden sm:inline" aria-hidden="true">Portal Seattle Concrete</span>
-          </div>
+          </a>
           <a
             href={BUSINESS.phoneHref}
             className="flex items-center gap-2 text-white font-bold text-base no-underline hover:text-portal-accent transition-colors"
@@ -706,6 +715,14 @@ export default function LandingPage() {
                 />
               ))}
             </div>
+            <p className="mt-6 mb-0">
+              <a
+                href="/projects/"
+                className="text-portal-accent-dark font-semibold text-sm underline hover:text-portal-dark transition-colors"
+              >
+                See more of our projects
+              </a>
+            </p>
           </div>
         </section>
 
@@ -743,6 +760,24 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
+
+      {/* The rest of the site, last on the page so the form stays first. */}
+      <footer className="bg-portal-dark text-white">
+        <nav
+          aria-label="Rest of the site"
+          className="max-w-6xl mx-auto px-4 sm:px-6 py-4 border-t border-white/15 flex flex-wrap items-center justify-center sm:gap-x-4"
+        >
+          {SITE_LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="px-[5px] min-[375px]:px-2 sm:px-3 py-3 text-white/80 text-[13px] min-[375px]:text-sm font-semibold no-underline hover:text-white transition-colors"
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+      </footer>
       <ContactBar page="landing" estimate={{ page: page.slug, service: page.defaultProjectType || undefined }} />
     </>
   );
