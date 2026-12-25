@@ -53,19 +53,19 @@ export default function Header() {
               href={BUSINESS.instagram}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-portal-gray hover:text-portal-accent transition-colors"
+              className="p-2.5 -mr-3 text-portal-gray hover:text-portal-accent transition-colors"
               aria-label="Instagram"
             >
-              <Instagram size={18} />
+              <Instagram size={18} className="block" />
             </a>
             <a
               href={BUSINESS.facebook}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-portal-gray hover:text-portal-accent transition-colors"
+              className="p-2.5 -mr-1 text-portal-gray hover:text-portal-accent transition-colors"
               aria-label="Facebook"
             >
-              <Facebook size={18} />
+              <Facebook size={18} className="block" />
             </a>
             <a
               href={BUSINESS.phoneHref}

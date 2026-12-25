@@ -7,7 +7,7 @@ import { BUSINESS } from "../data/content";
 // About-page-specific schemas. The LocalBusiness already nests Chris as
 // `founder`, but extracting Person as a standalone schema with its own
 // @id gives /about/ a distinct structured-data fingerprint vs the
-// homepage — addresses the "Duplicate, Google chose different canonical"
+// homepage - addresses the "Duplicate, Google chose different canonical"
 // GSC report on this URL.
 const PERSON_CHRIS = {
   "@context": "https://schema.org",
@@ -116,7 +116,7 @@ export default function About() {
                 Portal is a residential concrete contractor based in West
                 Seattle. We specialize in driveways, patios, walkways, stairs,
                 and retaining walls for homeowners across Seattle. We pour
-                year-round, rain or shine, which is unusual for this market —
+                year-round, rain or shine, which is unusual for this market -
                 most Seattle concrete contractors stop in November and don't
                 restart until April.
               </p>
@@ -129,13 +129,20 @@ export default function About() {
               <h2 className="text-2xl font-bold text-portal-dark pt-4">
                 The founder
               </h2>
+              <img
+                src="/images/team/chris-hildebrand.webp"
+                alt={`${BUSINESS.founder}, founder of Portal`}
+                width={800}
+                height={1000}
+                className="block w-full h-auto rounded-xl sm:float-right sm:w-56 sm:ml-6 sm:mb-3"
+              />
               <p>
                 Portal was founded by {BUSINESS.founder}, who has been on
                 construction job sites for over {BUSINESS.founderYearsExperience}{" "}
                 years. He started in framing and finish carpentry in his
                 early twenties, moved into project management on larger
                 residential builds, and started Portal in 2020 to focus on
-                concrete specifically — the part of every project he kept
+                concrete specifically - the part of every project he kept
                 seeing done poorly by crews that didn't take the time.
               </p>
               <p>
@@ -153,8 +160,8 @@ export default function About() {
                 Concrete in Seattle isn't just concrete anywhere else. The
                 soil settles. Hillside lots move with the seasons. Trees and
                 roots crack slabs that were poured ten years ago without
-                expansion joints in the right places. And rain — real rain,
-                not Texas rain — changes when you can pour, how you cure, and
+                expansion joints in the right places. And rain - real rain,
+                not Texas rain - changes when you can pour, how you cure, and
                 what you do about drainage on the lot before the first form
                 gets set.
               </p>
@@ -188,7 +195,7 @@ export default function About() {
               </p>
               <p>
                 We don't bid on highway projects, parking lots, or commercial
-                slabs over a certain size. We do residential — your driveway,
+                slabs over a certain size. We do residential - your driveway,
                 your backyard patio, your front steps, the retaining wall
                 keeping your yard from sliding into your neighbor's. We're
                 fine being the small, careful option in a market that mostly
@@ -201,7 +208,7 @@ export default function About() {
               <p>
                 We won't quote a number we can't honor. We won't push
                 upgrades you don't need. We won't disappear after the pour
-                — if something cracks unexpectedly or a joint opens up
+                - if something cracks unexpectedly or a joint opens up
                 early, we come back and fix it. Most of our work is
                 referrals from past customers; that doesn't happen if the
                 last job ended badly.
@@ -222,7 +229,7 @@ export default function About() {
                   Washington State Contractor License: {BUSINESS.license}
                 </p>
                 <p className="text-sm text-portal-mid mt-2">
-                  General liability + L&amp;I bond — certificates available on
+                  General liability + L&amp;I bond - certificates available on
                   request.
                 </p>
                 <p className="text-sm text-portal-mid mt-2">

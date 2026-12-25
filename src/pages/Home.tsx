@@ -104,7 +104,7 @@ export default function Home() {
             Seattle Concrete Contractor
           </h1>
 
-          <div className="flex items-center justify-center gap-3 mb-3">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 mb-3">
             <div className="flex">
               {[...Array(5)].map((_, i) => (
                 <Star
@@ -115,7 +115,7 @@ export default function Home() {
               ))}
             </div>
             <span className="text-portal-dark text-lg sm:text-xl font-bold">
-              Over {BUSINESS.reviewCount} Five-Star Reviews
+              Over {BUSINESS.reviewCount} <span className="whitespace-nowrap">Five-Star</span> Reviews
             </span>
           </div>
 
@@ -290,7 +290,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <Reveal className="text-center mb-14">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-portal-dark mb-3">
-              {BUSINESS.reviewCount}+ Five-Star Reviews
+              {BUSINESS.reviewCount}+ <span className="whitespace-nowrap">Five-Star</span> Reviews
             </h2>
             <div className="flex items-center justify-center gap-1 mb-2">
               {[...Array(5)].map((_, i) => (
@@ -419,7 +419,7 @@ export default function Home() {
                 alt="Portal"
                 className="h-14 sm:h-18 w-auto opacity-80 shrink-0"
               />
-              <p className="text-xl sm:text-2xl font-semibold text-portal-accent italic text-left">
+              <p className="text-xl sm:text-2xl font-semibold text-portal-accent italic text-left [text-wrap:balance]">
                 {BUSINESS.tagline}
               </p>
             </div>
