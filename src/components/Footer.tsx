@@ -146,7 +146,7 @@ export default function Footer() {
               <li>
                 <a
                   href={BUSINESS.phoneHref}
-                  className="flex items-center gap-2 text-white/70 text-sm no-underline hover:text-white transition-colors"
+                  className="flex items-center gap-2 py-1.5 text-white/70 text-sm no-underline hover:text-white transition-colors"
                 >
                   <Phone size={15} />
                   {BUSINESS.phone}
@@ -155,7 +155,7 @@ export default function Footer() {
               <li>
                 <a
                   href={`mailto:${BUSINESS.email}`}
-                  className="flex items-center gap-2 text-white/70 text-sm no-underline hover:text-white transition-colors"
+                  className="flex items-center gap-2 py-1.5 text-white/70 text-sm no-underline hover:text-white transition-colors"
                 >
                   <Mail size={15} />
                   {BUSINESS.email}

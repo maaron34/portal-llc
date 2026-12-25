@@ -567,7 +567,7 @@ export default function LandingPage() {
           </a>
           <a
             href={BUSINESS.phoneHref}
-            className="flex items-center gap-2 text-white font-bold text-base no-underline hover:text-portal-accent transition-colors"
+            className="flex items-center gap-2 py-2.5 text-white font-bold text-base no-underline hover:text-portal-accent transition-colors"
           >
             <Phone size={18} />
             {BUSINESS.phone}
@@ -765,13 +765,13 @@ export default function LandingPage() {
       <footer className="bg-portal-dark text-white">
         <nav
           aria-label="Rest of the site"
-          className="max-w-6xl mx-auto px-4 sm:px-6 py-4 border-t border-white/15 flex flex-wrap items-center justify-center sm:gap-x-4"
+          className="max-w-6xl mx-auto px-3 sm:px-6 py-4 border-t border-white/15 flex items-center justify-center sm:gap-x-4"
         >
           {SITE_LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="px-[5px] min-[375px]:px-2 sm:px-3 py-3 text-white/80 text-[13px] min-[375px]:text-sm font-semibold no-underline hover:text-white transition-colors"
+              className="px-1 min-[340px]:px-[5px] min-[375px]:px-2 sm:px-3 py-3 text-white/80 text-[13px] min-[375px]:text-sm font-semibold no-underline hover:text-white transition-colors"
             >
               {link.label}
             </a>
