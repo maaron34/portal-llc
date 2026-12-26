@@ -52,6 +52,8 @@ describe("enforceMoney", () => {
     expect(enforceMoney(wrong, open).next_step).toBe("$1,105.50 still owed in QuickBooks. Follow up on the invoice.");
     const right = card({ action: "collect_payment", next_step: "Invoice #105 for $1,105.50 is due. Ask about the check." });
     expect(enforceMoney(right, open)).toEqual(right);
+    const off = { stage: "deposit_paid", raw: { ...open.raw, invoices: [...open.raw.invoices, inv("99", 900, 900)], written_off: { invoices: ["99"] } } };
+    for (const line of ["Collect $900 on #99.", "Collect 900 dollars."]) expect(enforceMoney(card({ action: "collect_payment", next_step: line }), off).next_step).toContain("$1,105.50 still owed");
   });
 
   it("does not ask for a balance when nothing is owed and no price is on file", () => {
@@ -64,9 +66,11 @@ describe("enforceMoney", () => {
   it("keeps a completed job's card to its money unless someone wrote recently (found 2026-12-26)", () => {
     const now = new Date("2026-12-26T17:00:00Z");
     const old = card({ action: "reply", next_step: "Confirm whether the Nov 9 start date happened." });
-    const lead = (at: string) => ({ stage: "completed", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] }, correspondence: [{ at }] });
+    const lead = (at: string) => ({ stage: "completed", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] }, correspondence: [{ at, direction: "in" as const }] });
     expect(enforceMoney(old, lead("2026-11-19T17:00:00Z"), now).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
     expect(enforceMoney(old, lead("2026-12-24T17:00:00Z"), now)).toEqual(old);
+    const auto = { at: "2026-12-24T17:00:00Z", direction: "out" as const, source: "quo-auto" };
+    expect(enforceMoney(old, { ...lead("2026-11-19T17:00:00Z"), correspondence: [auto] }, now).action).toBe("collect_payment");
     expect(enforceMoney(old, { ...lead("2026-11-19T17:00:00Z"), stage: "deposit_paid" }, now)).toEqual(old);
   });
 
