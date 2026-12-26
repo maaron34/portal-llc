@@ -69,30 +69,53 @@ export function moneyLine(raw: Raw): string | null {
 
 type Parsed = Omit<LeadNext, "based_on" | "at" | "model">;
 
+/** A completed job's card is about its money unless someone wrote this recently. */
+const RECENT_MS = 14 * 86_400_000;
+
+/** Every dollar figure in the line is a balance QuickBooks shows as open. */
+function amountsAreOwed(line: string, raw: Raw, owed: number): boolean {
+  const open = [owed, ...invoices(raw).map((i) => Number(i.balance) || 0).filter((b) => b >= MIN_OWED)];
+  const said = (line.match(/\$\s?\d[\d,]*(\.\d+)?/g) ?? []).map((a) => Number(a.replace(/[$,\s]/g, "")));
+  return said.every((a) => open.some((b) => Math.abs(a - b) < 1));
+}
+
 /**
  * The card may not contradict QuickBooks. "closed" on a job means finished and
  * paid, and the CRM files it under Done on that word alone, so it is refused
- * while money is missing. "collect_payment" is refused once it is all in; the
- * CRM already shows such a job as Done whatever its card says, and the card
- * claims only that it is paid, never that the work is finished.
+ * while money is missing. "collect_payment" is refused when nothing is owed,
+ * and may not name an amount QuickBooks does not: told to collect on a
+ * half-paid job, the model subtracted a payment with tax from a price without
+ * it and asked for the difference on a paid invoice (2026-12-26). When it is
+ * all in, the CRM already shows the job as Done whatever its card says, and the
+ * card claims only that it is paid, never that the work is finished.
  */
-export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw }): Parsed {
+export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; correspondence?: { at: string }[] | null }, now = new Date()): Parsed {
+  // A lead that ended in a no stays that way whatever was paid.
+  if (!moneyPrint(lead.raw) || parsed.suggest_stage === "lost" || lead.stage === "lost") return parsed;
   const m = moneyOn(lead.raw);
-  if (parsed.action === "collect_payment" && m.paidInFull) {
-    return { ...parsed, action: "closed", next_step: `Paid in full in QuickBooks (${dollars(m.paid)}).`, evidence: null, suggest_stage: null };
-  }
-  // A lead that ended in a no is closed whatever was paid.
-  if (parsed.action !== "closed" || parsed.suggest_stage === "lost" || lead.stage === "lost") return parsed;
+  const done = lead.stage === "completed";
+  const lastAt = Math.max(-Infinity, ...(lead.correspondence ?? []).map((e) => new Date(e.at).getTime()).filter(Number.isFinite));
+  // On a job Chris marked completed, an old thread has no next step left in it:
+  // one card asked whether a start date from two months back had happened.
+  const settled = done && now.getTime() - lastAt > RECENT_MS;
+  if (parsed.action !== "closed" && parsed.action !== "collect_payment" && !settled) return parsed;
+
+  const to = (action: Parsed["action"], next_step: string): Parsed => ({ ...parsed, action, next_step, visit_at: null, evidence: null, suggest_stage: null });
   if (m.owed > 0) {
-    return { ...parsed, action: "collect_payment", next_step: `${dollars(m.owed)} still owed in QuickBooks. Follow up on the invoice.`, evidence: null, suggest_stage: null };
+    if (parsed.action === "collect_payment" && amountsAreOwed(parsed.next_step, lead.raw, m.owed)) return parsed;
+    return to("collect_payment", `${dollars(m.owed)} still owed in QuickBooks. Follow up on the invoice.`);
   }
+  if (m.paidInFull) return parsed.action === "closed" ? parsed : to("closed", `Paid in full in QuickBooks (${dollars(m.paid)}).`);
   if (m.partPaid) {
     const so = `${dollars(m.paid)} received of ${dollars(m.price)} plus tax.`;
     // The reader quoted the thread saying the work is done, or Chris set the stage:
     // a payment is missing. Otherwise the money is a deposit and the work is ahead.
-    return (parsed.evidence && parsed.suggest_stage === "completed") || lead.stage === "completed"
-      ? { ...parsed, action: "collect_payment", next_step: `${so} Check for a missing payment.`, suggest_stage: null }
-      : { ...parsed, action: "schedule_job", next_step: `${so} Set the work date, or check for a missing payment.`, suggest_stage: null };
+    return done || (parsed.evidence && parsed.suggest_stage === "completed")
+      ? { ...to("collect_payment", `${so} Check for a missing payment.`), evidence: parsed.evidence }
+      : to("schedule_job", `${so} Set the work date, or check for a missing payment.`);
   }
-  return parsed;
+  // No price on file, so whether this is all of it is Chris's to say.
+  if (parsed.action === "closed") return parsed;
+  const got = m.paid > 0 ? `${dollars(m.paid)} received. ` : "";
+  return done ? to("closed", `${got}Nothing owed in QuickBooks.`) : to("collect_payment", `${got}Nothing owed in QuickBooks. If the work is done, send the final invoice.`);
 }

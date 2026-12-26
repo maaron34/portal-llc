@@ -44,6 +44,32 @@ describe("enforceMoney", () => {
     expect(enforceMoney(card(), lead).next_step).toBe("$2,000.25 still owed in QuickBooks. Follow up on the invoice.");
   });
 
+  it("never asks for an amount QuickBooks does not show (found 2026-12-26)", () => {
+    const half = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] } };
+    const wrong = card({ action: "collect_payment", next_step: "Owes $894.50 balance. Invoice #101 sent; follow up." });
+    expect(enforceMoney(wrong, half).next_step).toBe("$1,105.50 received of $2,000 plus tax. Set the work date, or check for a missing payment.");
+    const open = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("105", 1105.5, 1105.5)] } };
+    expect(enforceMoney(wrong, open).next_step).toBe("$1,105.50 still owed in QuickBooks. Follow up on the invoice.");
+    const right = card({ action: "collect_payment", next_step: "Invoice #105 for $1,105.50 is due. Ask about the check." });
+    expect(enforceMoney(right, open)).toEqual(right);
+  });
+
+  it("does not ask for a balance when nothing is owed and no price is on file", () => {
+    const asks = card({ action: "collect_payment", next_step: "Collect the balance." });
+    const raw = { customer: pay(900), invoices: [inv("106", 900, 0)] };
+    expect(enforceMoney(asks, { stage: "deposit_paid", raw }).next_step).toBe("$900 received. Nothing owed in QuickBooks. If the work is done, send the final invoice.");
+    expect(enforceMoney(asks, { stage: "completed", raw }).action).toBe("closed");
+  });
+
+  it("keeps a completed job's card to its money unless someone wrote recently (found 2026-12-26)", () => {
+    const now = new Date("2026-12-26T17:00:00Z");
+    const old = card({ action: "reply", next_step: "Confirm whether the Nov 9 start date happened." });
+    const lead = (at: string) => ({ stage: "completed", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] }, correspondence: [{ at }] });
+    expect(enforceMoney(old, lead("2026-11-19T17:00:00Z"), now).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
+    expect(enforceMoney(old, lead("2026-12-24T17:00:00Z"), now)).toEqual(old);
+    expect(enforceMoney(old, { ...lead("2026-11-19T17:00:00Z"), stage: "deposit_paid" }, now)).toEqual(old);
+  });
+
   it("does not close over an invoice nobody has paid", () => {
     expect(enforceMoney(card(), { stage: "booked", raw: { invoices: [inv("104", 2000, 2000)] } }).action).toBe("collect_payment");
   });

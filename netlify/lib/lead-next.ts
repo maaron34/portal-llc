@@ -186,7 +186,7 @@ Rules that are easy to get wrong:
 
 - When the last message is Chris's and it answers the customer (a price, an answer to their question, a question back to them), the action is "waiting", even if an older customer message asked something. Use "reply" or "estimate" only when the customer wrote after Chris, or Chris's last message promised something he has not sent yet ("I'll send the numbers tomorrow").
 
-- Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages do. Never tell Chris to collect an invoice that shows $0 owed.
+- Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages do. Never tell Chris to collect an invoice that shows $0 owed. Never work out an amount owed yourself: the price is before tax and payments include it, so subtracting them is wrong. Use only a "still owed" amount as written.
 
 - Take every weekday and date from the Calendar line. Never work out a weekday or date yourself. "Friday" in a message means the next Friday after that message's date, found in the Calendar line.
 
@@ -342,7 +342,7 @@ export async function readNext(
     const raw = data?.choices?.[0]?.message?.content;
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
-    const parsed = read ? enforceMoney(enforceWaiting(read, entries, lead.name), lead) : null;
+    const parsed = read ? enforceMoney(enforceWaiting(read, entries, lead.name), lead, now) : null;
     if (!parsed) {
       // The answer is the only clue to a failure, and it holds no secrets.
       console.error("lead-next unusable answer:", String(raw).slice(0, 400));
