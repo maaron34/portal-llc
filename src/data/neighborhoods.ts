@@ -6,7 +6,7 @@
  * AI search engines (Perplexity, ChatGPT, Claude) cite businesses that
  * have explicit per-neighborhood pages over those that only mention
  * neighborhoods in a service-area list (verified via the AEO citation
- * analysis 2026-05-12 — Cloud Concrete Seattle wins head queries this
+ * analysis 2026-05-12 - Cloud Concrete Seattle wins head queries this
  * way).
  *
  * Route: /concrete-contractor/:slug (e.g. /concrete-contractor/west-seattle).
@@ -40,7 +40,7 @@ export const NEIGHBORHOODS: Neighborhood[] = [
     localContext:
       "West Seattle is Portal's home turf. Sloped lots, Craftsman-era foundations, and the long wet-dry cycle of our microclimate create concrete needs that are different from flatter parts of the city. Most of our work is within a 10-minute drive of the Junction, so we know the soils, the drainage, and the permit nuances here better than anyone.",
     commonProjects: [
-      "Driveway replacements on sloped lots — common in Admiral and North Admiral",
+      "Driveway replacements on sloped lots - common in Admiral and North Admiral",
       "Retaining walls for view properties along the ridge",
       "Foundation repair and crack sealing on pre-1950 homes in Genesee, Gatewood, and Highland Park",
       "Stamped concrete patios with covered structures (rain-friendly outdoor living)",
@@ -96,7 +96,7 @@ export const NEIGHBORHOODS: Neighborhood[] = [
       {
         question: "Can you pour an ADU foundation in a tight Ballard backyard?",
         answer:
-          "Yes, regularly. Access is the hardest part — we use wheelbarrow and pump-truck setups depending on what the lot allows. We've poured ADU slabs and foundations on lots where the only access is a 3-foot side gate.",
+          "Yes, regularly. Access is the hardest part - we use wheelbarrow and pump-truck setups depending on what the lot allows. We've poured ADU slabs and foundations on lots where the only access is a 3-foot side gate.",
       },
       {
         question: "Do you do stamped patios in Ballard?",
@@ -179,12 +179,12 @@ export const NEIGHBORHOODS: Neighborhood[] = [
       {
         question: "Can you match the architecture on a high-end Queen Anne project?",
         answer:
-          "Yes. Most of our Queen Anne clients want the concrete to disappear into the design — exposed aggregate that matches the landscape stone, stamped patterns that complement the house, or smooth trowel finishes for modern remodels. We bring samples to the estimate and walk through finish options in detail.",
+          "Yes. Most of our Queen Anne clients want the concrete to disappear into the design - exposed aggregate that matches the landscape stone, stamped patterns that complement the house, or smooth trowel finishes for modern remodels. We bring samples to the estimate and walk through finish options in detail.",
       },
       {
         question: "How do you handle pours on a steep driveway?",
         answer:
-          "Slopes above 10% need careful forming, proper grading, and a finish that stays grippy in wet weather. We've poured Queen Anne driveways at slopes up to 20% and detail the surface — usually with a heavy broom finish — so it's safe in our wet climate.",
+          "Slopes above 10% need careful forming, proper grading, and a finish that stays grippy in wet weather. We've poured Queen Anne driveways at slopes up to 20% and detail the surface - usually with a heavy broom finish - so it's safe in our wet climate.",
       },
     ],
     approximateLat: 47.6362,
@@ -247,17 +247,17 @@ export const NEIGHBORHOODS: Neighborhood[] = [
       "Decorative concrete pour-overs for old, structurally sound surfaces",
     ],
     freezeThaw:
-      "Green Lake sees plenty of wet winters but rarely deep freezes. Our biggest concern here is surface wear from age — most of the original concrete is 70-100 years old. We're often deciding whether to recondition vs replace based on what the homeowner wants to spend.",
+      "Green Lake sees plenty of wet winters but rarely deep freezes. Our biggest concern here is surface wear from age - most of the original concrete is 70-100 years old. We're often deciding whether to recondition vs replace based on what the homeowner wants to spend.",
     faqs: [
       {
         question: "Our front walkway is from the 1920s. Replace or refinish?",
         answer:
-          "Both are valid options. If the slab is structurally sound — not heaving, no major cracks — reconditioning gives you a fresh look at maybe 60% of replacement cost. If the slab has settled, has open cracks, or roots have lifted it, replacement is the better call. We'll show you the trade-off at the estimate.",
+          "Both are valid options. If the slab is structurally sound - not heaving, no major cracks - reconditioning gives you a fresh look at maybe 60% of replacement cost. If the slab has settled, has open cracks, or roots have lifted it, replacement is the better call. We'll show you the trade-off at the estimate.",
       },
       {
         question: "How small a patio will you take on?",
         answer:
-          "We've poured patios as small as 80 sq ft. Smaller projects get priced per-job rather than per-square-foot because the setup time dominates. We're happy to do them — they're often the most fun designs.",
+          "We've poured patios as small as 80 sq ft. Smaller projects get priced per-job rather than per-square-foot because the setup time dominates. We're happy to do them - they're often the most fun designs.",
       },
       {
         question: "Can you match concrete to an existing 1920s walkway?",

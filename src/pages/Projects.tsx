@@ -11,12 +11,21 @@ export default function Projects() {
   const [filter, setFilter] = useState<FilterType>("all");
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const galleryRef = useRef<HTMLElement>(null);
+  const filterRowRef = useRef<HTMLDivElement>(null);
   const shouldScrollRef = useRef(false);
 
   useEffect(() => {
     if (shouldScrollRef.current) {
       shouldScrollRef.current = false;
       galleryRef.current?.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+    // On phones the buttons are one row that swipes, so center the chosen one.
+    const row = filterRowRef.current;
+    const active = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && active) {
+      const r = row.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      row.scrollLeft += a.left + a.width / 2 - (r.left + r.width / 2);
     }
   }, [filter]);
 
@@ -63,17 +72,21 @@ export default function Projects() {
       </section>
 
       {/* Filters */}
-      <section className="py-8 border-b border-portal-light sticky top-16 sm:top-20 bg-white/95 backdrop-blur-sm z-40">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-wrap gap-2 justify-center">
+      <section className="py-2 border-b border-portal-light sticky top-16 sm:top-20 bg-white z-40">
+        <div className="max-w-6xl mx-auto">
+          <div
+            ref={filterRowRef}
+            className="flex gap-2 overflow-x-auto px-4 sm:px-6 md:flex-wrap md:justify-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             {categories.map((cat) => (
               <button
                 key={cat.value}
+                aria-pressed={filter === cat.value}
                 onClick={() => {
                   shouldScrollRef.current = true;
                   setFilter(cat.value);
                 }}
-                className={`px-4 py-2 rounded-full text-sm font-medium border-none cursor-pointer transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-4 py-3 rounded-full text-sm font-medium border-none cursor-pointer transition-colors ${
                   filter === cat.value
                     ? "bg-portal-accent text-white"
                     : "bg-portal-cream text-portal-gray hover:bg-portal-light"

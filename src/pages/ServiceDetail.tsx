@@ -191,7 +191,7 @@ export default function ServiceDetail() {
           </div>
 
           {/* CTA */}
-          <div className="bg-portal-dark rounded-xl p-8 sm:p-10 text-center">
+          <div className="bg-portal-dark rounded-xl px-4 py-8 sm:p-10 text-center">
             <h3 className="text-2xl font-bold text-white mb-3">
               Ready to get started?
             </h3>
@@ -201,7 +201,7 @@ export default function ServiceDetail() {
             </p>
             <Link
               to="/contact"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-portal-accent text-white font-bold rounded-lg no-underline hover:bg-portal-accent-dark transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-portal-accent text-white font-bold rounded-lg whitespace-nowrap no-underline hover:bg-portal-accent-dark transition-colors"
             >
               Request an Estimate
               <ArrowRight size={18} />

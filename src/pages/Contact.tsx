@@ -264,7 +264,7 @@ export default function Contact() {
 
             {/* Contact Info */}
             <div className="lg:col-span-2">
-              <div className="bg-portal-cream rounded-xl p-8 space-y-6">
+              <div className="bg-portal-cream rounded-xl p-6 sm:p-8 space-y-6">
                 <h2 className="text-xl font-bold text-portal-dark">
                   Contact Info
                 </h2>
@@ -288,7 +288,7 @@ export default function Contact() {
                   >
                     <MessageSquare size={20} className="text-portal-accent shrink-0" />
                     <div>
-                      <div className="font-semibold">Text Chris</div>
+                      <div className="font-semibold">Text us</div>
                       <div className="text-sm text-portal-mid">
                         Opens a text with a starter message
                       </div>
@@ -300,7 +300,7 @@ export default function Contact() {
                   >
                     <Mail size={20} className="text-portal-accent shrink-0" />
                     <div>
-                      <div className="font-semibold">{BUSINESS.email}</div>
+                      <div className="font-semibold text-sm min-[340px]:text-base">{BUSINESS.email}</div>
                       <div className="text-sm text-portal-mid">
                         Email anytime
                       </div>
@@ -331,7 +331,7 @@ export default function Contact() {
                     <div>
                       <div className="font-semibold">Hours</div>
                       <div className="text-sm text-portal-mid">
-                        Mon-Fri: 7:30 AM - 5:00 PM
+                        <span className="whitespace-nowrap">Mon-Fri: 7:30 AM - 5:00 PM</span>
                         <br />
                         Saturday by appointment
                       </div>

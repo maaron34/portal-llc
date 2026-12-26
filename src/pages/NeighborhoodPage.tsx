@@ -1,5 +1,5 @@
 import { useParams, Link, Navigate } from "react-router-dom";
-import { ArrowRight, MapPin, CloudRain, CheckCircle } from "lucide-react";
+import { ArrowRight, CloudRain, CheckCircle } from "lucide-react";
 import SEO from "../components/SEO";
 import { generateLocalBusinessSchema, generateFAQSchema } from "../data/seo";
 import { NEIGHBORHOODS } from "../data/neighborhoods";
@@ -82,10 +82,6 @@ export default function NeighborhoodPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-portal-dark/85 via-portal-dark/40 to-transparent" />
           <div className="absolute bottom-0 left-0 right-0">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-10 sm:pb-16">
-              <div className="flex items-center gap-2 text-white/80 text-sm font-semibold uppercase tracking-wide mb-3">
-                <MapPin size={16} />
-                <span>{neighborhood.name}, Seattle</span>
-              </div>
               <h1 className="text-3xl sm:text-5xl font-extrabold text-white">
                 {neighborhood.h1}
               </h1>
@@ -109,7 +105,7 @@ export default function NeighborhoodPage() {
             </div>
             <div className="flex items-center gap-2 text-sm text-portal-gray">
               <CheckCircle size={16} className="text-portal-accent shrink-0" />
-              <span>{BUSINESS.reviewCount}+ Five-Star Reviews</span>
+              <span>{BUSINESS.reviewCount}+ <span className="whitespace-nowrap">Five-Star</span> Reviews</span>
             </div>
             <div className="flex items-center gap-2 text-sm text-portal-gray">
               <CheckCircle size={16} className="text-portal-accent shrink-0" />
@@ -211,7 +207,7 @@ export default function NeighborhoodPage() {
                 <Link
                   key={other.slug}
                   to={`/concrete-contractor/${other.slug}`}
-                  className="group flex items-center justify-between px-5 py-4 border border-portal-warm/40 rounded-xl no-underline hover:border-portal-accent hover:bg-portal-cream/40 transition-colors"
+                  className="group flex items-center justify-between gap-2 px-4 sm:px-5 py-4 border border-portal-warm/40 rounded-xl no-underline hover:border-portal-accent hover:bg-portal-cream/40 transition-colors"
                 >
                   <span className="font-semibold text-portal-dark">
                     {other.name}

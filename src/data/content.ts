@@ -634,7 +634,7 @@ const yearsSince = (year: number) => new Date().getFullYear() - year;
 
 export const BUSINESS = {
   name: "Portal",
-  tagline: "Elevated concrete craftsmanship for Seattle residences\u00a0and\u00a0businesses",
+  tagline: "Elevated concrete craftsmanship for Seattle residences and businesses",
   phone: "(206) 829-6396",
   phoneHref: "tel:+12068296396",
   // Texts go to Chris's own cell (his preference, Oct 4), pre-filled so the
@@ -738,7 +738,7 @@ export const FAQS = [
   {
     question: "How much does a concrete driveway cost in Seattle?",
     answer:
-      "Costs vary based on size, site conditions, and finish type. A typical residential driveway ranges from $8-$15 per square foot. We provide free estimates with a detailed written quote after walking the site.",
+      "Costs vary based on size, site conditions, and finish type. A typical residential driveway ranges from $8-$15 per square foot. Estimates are free and come with a detailed written quote.",
   },
   {
     question: "How long does concrete take to cure?",

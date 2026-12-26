@@ -31,12 +31,12 @@ export default function Reviews() {
             ))}
           </div>
           <h1 className="text-4xl sm:text-5xl font-extrabold text-portal-dark mb-4">
-            {BUSINESS.reviewCount}+ Five-Star Reviews
+            {BUSINESS.reviewCount}+ <span className="whitespace-nowrap">Five-Star</span> Reviews
           </h1>
-          <p className="text-xl text-portal-mid max-w-lg mx-auto">
+          <p className="text-lg sm:text-xl text-portal-mid max-w-lg mx-auto">
             {BUSINESS.ratingLabel} average rating on Google.<br />Here's what our customers say.
           </p>
-          <div className="flex items-center justify-center gap-6 mt-6 text-sm text-portal-mid">
+          <div className="grid grid-cols-[auto_auto] w-fit mx-auto sm:flex sm:justify-center gap-x-6 gap-y-2 mt-6 text-sm text-portal-mid">
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-portal-accent" />
               Google
@@ -61,7 +61,7 @@ export default function Reviews() {
       <section className="py-20 sm:py-28">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
-            {REVIEWS.map((review) => {
+            {REVIEWS.map((review, idx) => {
               const sourceColor =
                 review.source === "Google"
                   ? "bg-portal-accent"
@@ -71,7 +71,7 @@ export default function Reviews() {
                   ? "bg-emerald-500"
                   : "bg-blue-500";
               return (
-                <Reveal key={review.author}>
+                <Reveal key={`${review.author}-${idx}`}>
                   <blockquote className="bg-portal-cream rounded-xl p-6 sm:p-8 break-inside-avoid">
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex gap-1">
