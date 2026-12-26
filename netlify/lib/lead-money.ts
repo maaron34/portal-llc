@@ -111,12 +111,14 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; c
   }
   if (m.paidInFull) return parsed.action === "closed" ? parsed : to("closed", `Paid in full in QuickBooks (${dollars(m.paid)}).`);
   if (m.partPaid) {
-    const so = `${dollars(m.paid)} received of ${dollars(m.price)} plus tax.`;
-    // The reader quoted the thread saying the work is done, or Chris set the stage:
-    // a payment is missing. Otherwise the money is a deposit and the work is ahead.
+    // Chris takes half up front, so one part payment is the deposit and the job is
+    // waiting for its date, not short of money (Michael, 2026-12-26). He marks a job
+    // completed himself, or the reader quoted the thread saying the work is done:
+    // only then is the rest due, and no invoice for it is open.
+    const one = payments(lead.raw).length === 1;
     return done || (parsed.evidence && parsed.suggest_stage === "completed")
-      ? { ...to("collect_payment", `${so} Check for a missing payment.`), evidence: parsed.evidence }
-      : to("schedule_job", `${so} Set the work date, or check for a missing payment.`);
+      ? { ...to("collect_payment", `${one ? `Only the ${dollars(m.paid)} deposit` : `Only ${dollars(m.paid)}`} is in QuickBooks. Send the final invoice or record the payment.`), evidence: parsed.evidence }
+      : to("schedule_job", `${one ? `${dollars(m.paid)} deposit received` : `${dollars(m.paid)} received so far`}. Set the work date.`);
   }
   // No price on file, so whether this is all of it is Chris's to say.
   if (parsed.action === "closed") return parsed;
