@@ -1,6 +1,6 @@
 /**
  * Scheduled, hourly: rebuild any next-step card that is older than its lead's
- * newest message (lib/next-sweep.ts says which). It only queues lead-next, a
+ * newest message or its latest QuickBooks payment (lib/next-sweep.ts says which). It only queues lead-next, a
  * background function, so the run itself takes seconds. Netlify runs
  * scheduled functions on the production deploy only.
  */
@@ -16,11 +16,12 @@ export default async (): Promise<Response> => {
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!secret) return new Response("Server config missing", { status: 500 });
 
-  // Every open lead with messages, a page at a time, so an old lead with a new message is never missed.
+  // Every lead not lost, a page at a time, so an old lead with a new message or a
+  // late payment is never missed. Jobs known only from QuickBooks have no messages.
   const rows: SweepRow[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/leads?stage=not.in.(completed,lost)&correspondence=not.is.null` +
+      `${SUPABASE_URL}/rest/v1/leads?stage=neq.lost` +
         `&select=id,stage,message,correspondence,raw&order=id&limit=${PAGE}&offset=${offset}`,
       { headers: auth(secret) }
     );

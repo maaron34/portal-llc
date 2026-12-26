@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { moneyPrint } from "../lead-money";
 import { requestPrint } from "../lead-next";
 import { MAX_PER_RUN, MAX_TRIES, cardKey, staleLeads, type SweepRow } from "../next-sweep";
 
@@ -68,5 +69,41 @@ describe("next-sweep picker", () => {
   it("caps a run at MAX_PER_RUN", () => {
     const many = Array.from({ length: MAX_PER_RUN + 5 }, (_, i) => row({ id: String(i) }));
     expect(staleLeads(many, NOW)).toHaveLength(MAX_PER_RUN);
+  });
+
+  describe("payments", () => {
+    const money = { customer: { payments: [{ date: "2026-12-16", amount: 2300 }] }, invoices: [{ number: "102", total: 2300, balance: 0 }] };
+    const current = { id: "m2", request: requestPrint("Fix my slope") };
+    const paid = (over: Partial<SweepRow> = {}, seen = "i102:2300:2300") => row({ raw: { ...money, next: { based_on: { ...current, money: seen } } }, ...over });
+
+    it("picks a card written before the payment came in (found 2026-12-26)", () => {
+      expect(staleLeads([paid()], NOW)).toHaveLength(1);
+      expect(staleLeads([paid({}, moneyPrint(money))], NOW)).toEqual([]);
+    });
+
+    it("picks it on a completed job, with old messages or none at all", () => {
+      const none = { ...money, next: { based_on: { id: null, request: requestPrint("Fix my slope"), money: "" } } };
+      expect(staleLeads([paid({ stage: "completed" })], NOW)).toHaveLength(1);
+      expect(staleLeads([paid({ correspondence: [msg("m2", "2026-06-01T00:00:00Z")] })], NOW)).toHaveLength(1);
+      expect(staleLeads([row({ correspondence: null, raw: none })], NOW)).toHaveLength(1);
+    });
+
+    it("leaves lost leads, leads with no card, and a message still in its grace period", () => {
+      expect(staleLeads([paid({ stage: "lost" }), row({ correspondence: [], raw: money })], NOW)).toEqual([]);
+      expect(staleLeads([paid({ correspondence: [msg("m2", "2026-12-14T19:55:00Z")] })], NOW)).toEqual([]);
+    });
+
+    it("gives up after MAX_TRIES and starts again on the next payment", () => {
+      const r = paid();
+      const tried = { ...r, raw: { ...r.raw, next_sweep: { for: cardKey(r), tries: MAX_TRIES } } };
+      expect(staleLeads([tried], NOW)).toEqual([]);
+      const again = { ...tried, raw: { ...tried.raw, customer: { payments: [...money.customer.payments, { date: "2026-12-20", amount: 50 }] } } };
+      expect(staleLeads([again], NOW)[0].tries).toBe(0);
+    });
+
+    it("takes unread messages before payments", () => {
+      const rows = [...Array.from({ length: MAX_PER_RUN }, (_, i) => ({ ...paid(), id: `p${i}` })), row({ id: "msg" })];
+      expect(staleLeads(rows, NOW)[0].id).toBe("msg");
+    });
   });
 });
