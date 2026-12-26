@@ -25,11 +25,18 @@ describe("enforceMoney", () => {
     const lead = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] } };
     const c = enforceMoney(card(), lead);
     expect(c.action).toBe("schedule_job");
-    expect(c.next_step).toBe("$1,105.50 received of $2,000 plus tax. Set the work date, or check for a missing payment.");
+    expect(c.next_step).toBe("$1,105.50 deposit received. Set the work date.");
     expect(c.next_step.length).toBeLessThanOrEqual(100);
     expect(enforceMoney(card({ evidence: "the wall looks great", suggest_stage: "completed" }), lead).action).toBe("collect_payment");
     expect(enforceMoney(card({ evidence: "deposit is in the mail" }), lead).action).toBe("schedule_job");
-    expect(enforceMoney(card(), { ...lead, stage: "completed" }).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
+    expect(enforceMoney(card(), { ...lead, stage: "completed" }).next_step).toBe("Only the $1,105.50 deposit is in QuickBooks. Send the final invoice or record the payment.");
+  });
+
+  it("reads one part payment as the deposit, and several as money so far", () => {
+    const raw = { pandadoc_amount: 20000, customer: pay(5000, 6055), invoices: [inv("107", 11055, 0)] };
+    expect(enforceMoney(card(), { stage: "deposit_paid", raw }).next_step).toBe("$11,055 received so far. Set the work date.");
+    const c = enforceMoney(card(), { stage: "completed", raw });
+    expect([c.action, c.next_step]).toEqual(["collect_payment", "Only $11,055 is in QuickBooks. Send the final invoice or record the payment."]);
   });
 
   it("stops asking for money that is all in (found 2026-12-26)", () => {
@@ -47,7 +54,7 @@ describe("enforceMoney", () => {
   it("never asks for an amount QuickBooks does not show (found 2026-12-26)", () => {
     const half = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] } };
     const wrong = card({ action: "collect_payment", next_step: "Owes $894.50 balance. Invoice #101 sent; follow up." });
-    expect(enforceMoney(wrong, half).next_step).toBe("$1,105.50 received of $2,000 plus tax. Set the work date, or check for a missing payment.");
+    expect(enforceMoney(wrong, half).next_step).toBe("$1,105.50 deposit received. Set the work date.");
     const open = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("105", 1105.5, 1105.5)] } };
     expect(enforceMoney(wrong, open).next_step).toBe("$1,105.50 still owed in QuickBooks. Follow up on the invoice.");
     const right = card({ action: "collect_payment", next_step: "Invoice #105 for $1,105.50 is due. Ask about the check." });
@@ -67,7 +74,7 @@ describe("enforceMoney", () => {
     const now = new Date("2026-12-26T17:00:00Z");
     const old = card({ action: "reply", next_step: "Confirm whether the Nov 9 start date happened." });
     const lead = (at: string) => ({ stage: "completed", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] }, correspondence: [{ at, direction: "in" as const }] });
-    expect(enforceMoney(old, lead("2026-11-19T17:00:00Z"), now).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
+    expect(enforceMoney(old, lead("2026-11-19T17:00:00Z"), now).next_step).toBe("Only the $1,105.50 deposit is in QuickBooks. Send the final invoice or record the payment.");
     expect(enforceMoney(old, lead("2026-12-24T17:00:00Z"), now)).toEqual(old);
     const auto = { at: "2026-12-24T17:00:00Z", direction: "out" as const, source: "quo-auto" };
     expect(enforceMoney(old, { ...lead("2026-11-19T17:00:00Z"), correspondence: [auto] }, now).action).toBe("collect_payment");
