@@ -72,7 +72,9 @@ type Parsed = Omit<LeadNext, "based_on" | "at" | "model">;
 /**
  * The card may not contradict QuickBooks. "closed" on a job means finished and
  * paid, and the CRM files it under Done on that word alone, so it is refused
- * while money is missing; "collect_payment" is refused once it is all in.
+ * while money is missing. "collect_payment" is refused once it is all in; the
+ * CRM already shows such a job as Done whatever its card says, and the card
+ * claims only that it is paid, never that the work is finished.
  */
 export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw }): Parsed {
   const m = moneyOn(lead.raw);
@@ -80,15 +82,15 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw })
     return { ...parsed, action: "closed", next_step: `Paid in full in QuickBooks (${dollars(m.paid)}).`, evidence: null, suggest_stage: null };
   }
   // A lead that ended in a no is closed whatever was paid.
-  if (parsed.action !== "closed" || parsed.suggest_stage === "lost" || lead.stage === "lost" || m.paid <= 0) return parsed;
+  if (parsed.action !== "closed" || parsed.suggest_stage === "lost" || lead.stage === "lost") return parsed;
   if (m.owed > 0) {
-    return { ...parsed, action: "collect_payment", next_step: `${dollars(m.owed)} still owed in QuickBooks. Follow up on the balance.`, evidence: null, suggest_stage: null };
+    return { ...parsed, action: "collect_payment", next_step: `${dollars(m.owed)} still owed in QuickBooks. Follow up on the invoice.`, evidence: null, suggest_stage: null };
   }
   if (m.partPaid) {
     const so = `${dollars(m.paid)} received of ${dollars(m.price)} plus tax.`;
-    // Words from the thread, or Chris's own stage, say the work is done: a payment
-    // is missing. Without them the money is a deposit and the work is ahead.
-    return parsed.evidence || lead.stage === "completed"
+    // The reader quoted the thread saying the work is done, or Chris set the stage:
+    // a payment is missing. Otherwise the money is a deposit and the work is ahead.
+    return (parsed.evidence && parsed.suggest_stage === "completed") || lead.stage === "completed"
       ? { ...parsed, action: "collect_payment", next_step: `${so} Check for a missing payment.`, suggest_stage: null }
       : { ...parsed, action: "schedule_job", next_step: `${so} Set the work date, or check for a missing payment.`, suggest_stage: null };
   }

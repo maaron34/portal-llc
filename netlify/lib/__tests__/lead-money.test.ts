@@ -27,7 +27,8 @@ describe("enforceMoney", () => {
     expect(c.action).toBe("schedule_job");
     expect(c.next_step).toBe("$1,105.50 received of $2,000 plus tax. Set the work date, or check for a missing payment.");
     expect(c.next_step.length).toBeLessThanOrEqual(100);
-    expect(enforceMoney(card({ evidence: "the wall looks great" }), lead).action).toBe("collect_payment");
+    expect(enforceMoney(card({ evidence: "the wall looks great", suggest_stage: "completed" }), lead).action).toBe("collect_payment");
+    expect(enforceMoney(card({ evidence: "deposit is in the mail" }), lead).action).toBe("schedule_job");
     expect(enforceMoney(card(), { ...lead, stage: "completed" }).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
   });
 
@@ -40,7 +41,11 @@ describe("enforceMoney", () => {
     const lead = { stage: "deposit_paid", raw: { pandadoc_amount: 10000, customer: pay(5527.5, 7000), invoices: [inv("103", 9000, 2000.25)] } };
     const asks = card({ action: "collect_payment", next_step: "Follow up on final payment." });
     expect(enforceMoney(asks, lead)).toEqual(asks);
-    expect(enforceMoney(card(), lead).next_step).toBe("$2,000.25 still owed in QuickBooks. Follow up on the balance.");
+    expect(enforceMoney(card(), lead).next_step).toBe("$2,000.25 still owed in QuickBooks. Follow up on the invoice.");
+  });
+
+  it("does not close over an invoice nobody has paid", () => {
+    expect(enforceMoney(card(), { stage: "booked", raw: { invoices: [inv("104", 2000, 2000)] } }).action).toBe("collect_payment");
   });
 
   it("ignores bills Chris wrote off and QuickBooks rounding", () => {
