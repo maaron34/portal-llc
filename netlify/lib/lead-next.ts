@@ -13,6 +13,7 @@
  */
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
+import { enforceMoney, moneyLine, moneyPrint } from "./lead-money";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
 const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-haiku-4.5";
@@ -32,9 +33,10 @@ export type LeadNext = {
   /**
    * The newest message read and a fingerprint of the request text; the CRM
    * ignores a result a newer message has overtaken, and lead-next drops one a
-   * merged form submission overtook.
+   * merged form submission overtook. money is QuickBooks as the model saw it, so
+   * next-sweep can tell when a payment has overtaken the card.
    */
-  based_on: { id: string | null; at: string | null; request: string };
+  based_on: { id: string | null; at: string | null; request: string; money?: string };
   at: string;
   model: string;
 };
@@ -128,6 +130,8 @@ export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage
     const list = invs.map((x) => `#${String(x.number)} on ${String(x.date)}: $${Number(x.total).toLocaleString("en-US")} (still owed $${Number(x.balance).toLocaleString("en-US")})`);
     lines.push(`QuickBooks invoices: ${list.join("; ")}`);
   }
+  const totals = moneyLine(lead.raw);
+  if (totals) lines.push(totals);
   if (lead.message) {
     // A repeat form submission is appended to the end of the request, so keep the end.
     const m = lead.message.replace(/\s+/g, " ").trim();
@@ -181,6 +185,8 @@ Rules that are easy to get wrong:
 - "signed"/"booked" only when the customer accepted a price, signed, paid a deposit, or a work date is set.
 
 - When the last message is Chris's and it answers the customer (a price, an answer to their question, a question back to them), the action is "waiting", even if an older customer message asked something. Use "reply" or "estimate" only when the customer wrote after Chris, or Chris's last message promised something he has not sent yet ("I'll send the numbers tomorrow").
+
+- Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages do. Never tell Chris to collect an invoice that shows $0 owed.
 
 - Take every weekday and date from the Calendar line. Never work out a weekday or date yourself. "Friday" in a message means the next Friday after that message's date, found in the Calendar line.
 
@@ -336,13 +342,13 @@ export async function readNext(
     const raw = data?.choices?.[0]?.message?.content;
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
-    const parsed = read ? enforceWaiting(read, entries, lead.name) : null;
+    const parsed = read ? enforceMoney(enforceWaiting(read, entries, lead.name), lead) : null;
     if (!parsed) {
       // The answer is the only clue to a failure, and it holds no secrets.
       console.error("lead-next unusable answer:", String(raw).slice(0, 400));
       return FAILED;
     }
-    return { ...parsed, based_on: { id: newest?.id ?? null, at: newest?.at ?? null, request: requestPrint(lead.message) }, at: now.toISOString(), model: OPENROUTER_MODEL };
+    return { ...parsed, based_on: { id: newest?.id ?? null, at: newest?.at ?? null, request: requestPrint(lead.message), money: moneyPrint(lead.raw) }, at: now.toISOString(), model: OPENROUTER_MODEL };
   } catch (err) {
     console.error("lead-next threw:", err);
     return FAILED;
