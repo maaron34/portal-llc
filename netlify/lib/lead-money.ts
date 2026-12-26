@@ -111,13 +111,13 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; c
   }
   if (m.paidInFull) return parsed.action === "closed" ? parsed : to("closed", `Paid in full in QuickBooks (${dollars(m.paid)}).`);
   if (m.partPaid) {
-    // Chris takes half up front, so one part payment is the deposit and the job is
-    // waiting for its date, not short of money (Michael, 2026-12-26). He marks a job
-    // completed himself, or the reader quoted the thread saying the work is done:
-    // only then is the rest due, and no invoice for it is open.
+    // Chris takes half up front, so one part payment on a job still ahead is the
+    // deposit and the job needs its date (Michael, 2026-12-26). On finished work the
+    // same half can be the final payment with the deposit never recorded, so the card
+    // asks him to check and never to send another invoice.
     const one = payments(lead.raw).length === 1;
     return done || (parsed.evidence && parsed.suggest_stage === "completed")
-      ? { ...to("collect_payment", `${one ? `Only the ${dollars(m.paid)} deposit` : `Only ${dollars(m.paid)}`} is in QuickBooks. Send the final invoice or record the payment.`), evidence: parsed.evidence }
+      ? { ...to("collect_payment", `${dollars(m.paid)} received of ${dollars(m.price)} plus tax. Check for a missing payment.`), evidence: parsed.evidence }
       : to("schedule_job", `${one ? `${dollars(m.paid)} deposit received` : `${dollars(m.paid)} received so far`}. Set the work date.`);
   }
   // No price on file, so whether this is all of it is Chris's to say.

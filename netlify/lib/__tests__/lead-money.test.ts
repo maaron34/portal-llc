@@ -29,14 +29,14 @@ describe("enforceMoney", () => {
     expect(c.next_step.length).toBeLessThanOrEqual(100);
     expect(enforceMoney(card({ evidence: "the wall looks great", suggest_stage: "completed" }), lead).action).toBe("collect_payment");
     expect(enforceMoney(card({ evidence: "deposit is in the mail" }), lead).action).toBe("schedule_job");
-    expect(enforceMoney(card(), { ...lead, stage: "completed" }).next_step).toBe("Only the $1,105.50 deposit is in QuickBooks. Send the final invoice or record the payment.");
+    expect(enforceMoney(card(), { ...lead, stage: "completed" }).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
   });
 
   it("reads one part payment as the deposit, and several as money so far", () => {
     const raw = { pandadoc_amount: 20000, customer: pay(5000, 6055), invoices: [inv("107", 11055, 0)] };
     expect(enforceMoney(card(), { stage: "deposit_paid", raw }).next_step).toBe("$11,055 received so far. Set the work date.");
     const c = enforceMoney(card(), { stage: "completed", raw });
-    expect([c.action, c.next_step]).toEqual(["collect_payment", "Only $11,055 is in QuickBooks. Send the final invoice or record the payment."]);
+    expect([c.action, c.next_step]).toEqual(["collect_payment", "$11,055 received of $20,000 plus tax. Check for a missing payment."]);
   });
 
   it("stops asking for money that is all in (found 2026-12-26)", () => {
@@ -74,7 +74,7 @@ describe("enforceMoney", () => {
     const now = new Date("2026-12-26T17:00:00Z");
     const old = card({ action: "reply", next_step: "Confirm whether the Nov 9 start date happened." });
     const lead = (at: string) => ({ stage: "completed", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [inv("101", 1105.5, 0)] }, correspondence: [{ at, direction: "in" as const }] });
-    expect(enforceMoney(old, lead("2026-11-19T17:00:00Z"), now).next_step).toBe("Only the $1,105.50 deposit is in QuickBooks. Send the final invoice or record the payment.");
+    expect(enforceMoney(old, lead("2026-11-19T17:00:00Z"), now).next_step).toBe("$1,105.50 received of $2,000 plus tax. Check for a missing payment.");
     expect(enforceMoney(old, lead("2026-12-24T17:00:00Z"), now)).toEqual(old);
     const auto = { at: "2026-12-24T17:00:00Z", direction: "out" as const, source: "quo-auto" };
     expect(enforceMoney(old, { ...lead("2026-11-19T17:00:00Z"), correspondence: [auto] }, now).action).toBe("collect_payment");
