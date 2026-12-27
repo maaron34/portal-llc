@@ -1,5 +1,5 @@
 /**
- * POST /.netlify/functions/quote-extract { lead_id } - read the price Chris
+ * POST /.netlify/functions/quote-extract { lead_id, reread? } - read the price Chris
  * quoted out of his own emails and texts on this lead (lib/quote-extract.ts)
  * and save it as raw.quoted_estimate, which the CRM shows at the top of the
  * lead. portal-ops' correspondence-append calls this whenever one of Chris's
@@ -8,7 +8,8 @@
  * Re-reads the lead every time and keys the result to the message it came
  * from, so a re-run is harmless. A lead whose messages carry no price keeps
  * whatever quote it already had: an older quote stays until a newer one
- * replaces it.
+ * replaces it. reread: true saves what the reader finds now, whatever is on file (for use
+ * after a fix to the reader).
  *
  * Internal-only, like notify-lead: the caller presents the Supabase secret in
  * x-internal-auth. A background function, so the caller gets 202 at once and
@@ -17,7 +18,7 @@
  */
 
 import { mergeRaw, readLead } from "../lib/lead-db";
-import { FAILED, latestQuote } from "../lib/quote-extract";
+import { FAILED, latestQuote, when } from "../lib/quote-extract";
 
 export const config = { background: true };
 
@@ -32,8 +33,11 @@ export default async (request: Request): Promise<Response> => {
   if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
   let leadId = "";
+  let reread = false;
   try {
-    leadId = String(((await request.json()) as { lead_id?: unknown }).lead_id || "");
+    const body = (await request.json()) as { lead_id?: unknown; reread?: unknown };
+    leadId = String(body.lead_id || "");
+    reread = body.reread === true;
   } catch {
     return reply({ error: "Invalid JSON" }, 400);
   }
@@ -46,18 +50,18 @@ export default async (request: Request): Promise<Response> => {
   if (!found) return reply({ ok: true, quoted: false }, 200);
 
   const cur = lead.raw?.quoted_estimate as { message_id?: string; at?: string } | undefined;
-  if (cur?.message_id === found.message_id) return reply({ ok: true, quoted: true, unchanged: true }, 200);
+  if (!reread && cur?.message_id === found.message_id) return reply({ ok: true, quoted: true, unchanged: true }, 200);
   // A quote with no readable date only fills an empty box.
-  if (!found.at && cur) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
+  if (!reread && !found.at && cur) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
   // Never let an older message replace a newer quote already on file.
-  if (cur?.at && found.at && cur.at > found.at) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
+  if (!reread && cur?.at && found.at && when(cur.at) > when(found.at)) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
 
   // Re-check just before the write: another run for this lead may have saved
   // a newer quote while the model was answering.
   const fresh = await readLead(secret, lead.id);
   const now = fresh?.raw?.quoted_estimate as { at?: string } | undefined;
-  if (now && !found.at) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
-  if (now?.at && found.at && now.at > found.at) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
+  if (!reread && now && !found.at) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
+  if (!reread && now?.at && found.at && when(now.at) > when(found.at)) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
   const saved = await mergeRaw(secret, lead.id, { quoted_estimate: found });
   return reply({ ok: saved, quoted: true, summary: found.summary }, saved ? 200 : 502);
 };
