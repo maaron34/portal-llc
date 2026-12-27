@@ -20,6 +20,8 @@ const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-haiku
 export type QuotedEstimate = {
   low: number;
   high: number | null;
+  /** Separate pieces of work priced one by one; low is then their total. */
+  parts?: number[];
   /** Short label for the CRM, e.g. "$8,000-$12,000, back patio". */
   summary: string;
   /** Chris's own sentence the number came from. */
@@ -143,15 +145,16 @@ export function ownWords(body: string): string {
 const SYSTEM = `You read one message a concrete contractor (Chris, Portal Concrete in Seattle) sent a customer, and report the price he quoted in it, if any.
 
 Reply with JSON only:
-{"quoted": true|false, "low": number|null, "high": number|null, "summary": string|null, "quote": string|null}
+{"quoted": true|false, "parts": [number]|null, "low": number|null, "high": number|null, "summary": string|null, "quote": string|null}
 
 Rules:
 - A quote is a dollar figure Chris gives for the customer's job: a bid, an estimate, a ballpark, a range, or options with prices. "$15K" is 15000.
-- Line items for one job ("footing $2,200, mounting $1,400"): low is their total, high is null, and summary lists the items ("$2,200 footing + $1,400 mounting").
-- A single figure: low is that number, high is null. A range: low and high. Several options: low is the cheapest, high the most expensive. "$20,000+" or "over $20K": low 20000, high null.
+- Separate pieces of work, each with its own price ("first scope", "second scope", a numbered breakdown, a patio and a driveway, "footing $2,200, mounting $1,400"): parts lists every one of those prices, high is null, and low is the total only if he wrote a total, else null. The customer could have all of them done, so they add up, even if he calls them options. Leave out an optional extra ("would be an additional $1,000").
+- A choice, where picking one means not picking the other ("Option 1 / Option 2", repair or replace, a plain or a fancier finish, a smaller or larger version of the same job): parts is null, low is the cheapest choice, high the most expensive.
+- A single figure: low is that number, high is null. A range: low and high. "$20,000+" or "over $20K": low 20000, high null.
 - summary: under 60 characters, the price as written plus what it is for if he says ("$8,000-$12,000, back patio"; "Option 1 $13,100 / Option 2 $9,800"). Use a plain hyphen for ranges.
 - quote: Chris's sentence that contains the price, copied exactly, under 160 characters.
-- Not a quote: a deposit amount alone, a payment receipt, a price for something other than this customer's job, or a message with no dollar figure. Then {"quoted": false}.
+- Not a quote: a deposit amount alone, a payment receipt, a fee someone else charges (the city, an engineer), a price for something other than this customer's job, or a message with no dollar figure. Then {"quoted": false}.
 - Never invent a number that is not in the message.`;
 
 /** The model call failed (timeout, HTTP error, unreadable answer): unknown, not "no quote". */
@@ -159,7 +162,7 @@ export const FAILED = "failed" as const;
 
 export async function extractQuote(
   text: string,
-  opts: { timeoutMs?: number } = {}
+  opts: { timeoutMs?: number; onRaw?: (answer: string) => void } = {}
 ): Promise<Omit<QuotedEstimate, "source" | "at" | "message_id"> | null | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
   // No dollar figure at all means no quote; skip the model call.
@@ -187,6 +190,7 @@ export async function extractQuote(
     }
     const data = await res.json();
     const raw = data?.choices?.[0]?.message?.content;
+    opts.onRaw?.(String(raw));
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     if (!match) return FAILED;
     const answer = JSON.parse(match[0]) as Record<string, unknown>;
@@ -199,6 +203,13 @@ export async function extractQuote(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/** The low end of a range whose thousands are written once: "between $45 and $60,000" -> 45000. */
+function shortThousands(text: string): number[] {
+  return [...text.matchAll(/\$\s?(\d{1,3})\s*(?:[-–]|to\b|and\b)\s*\$?\s?(\d{1,3})(?:,000\b|\s?k\b)/gi)]
+    .filter((m) => Number(m[1]) < Number(m[2]))
+    .map((m) => Number(m[1]) * 1000);
 }
 
 /**
@@ -214,6 +225,7 @@ export function amountsIn(text: string): Set<number> {
     out.add(Math.round(Number(m[1]) * 1000));
     out.add(Math.round(Number(m[2]) * 1000));
   }
+  for (const n of shortThousands(text)) out.add(n);
   for (const m of text.matchAll(re)) {
     const n = Number(`${m[1].replace(/,/g, "")}${m[2] ? `.${m[2]}` : ""}`);
     if (Number.isFinite(n)) out.add(Math.round(m[3] ? n * 1000 : n));
@@ -244,16 +256,28 @@ export function isSumOf(total: number, written: Set<number>): boolean {
 export function parseQuote(p: Record<string, unknown>, text: string): Omit<QuotedEstimate, "source" | "at" | "message_id"> | null {
   if (p.quoted !== true) return null;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 10_000_000 ? Math.round(v) : null);
-  const low = num(p.low);
-  if (low == null) return null;
   const written = amountsIn(text);
+  const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+  let low = num(p.low);
+  const parts = Array.isArray(p.parts) ? p.parts.map(num) : [];
+  if (parts.length >= 2) {
+    // Added up here, not by the model. A total Chris wrote himself wins, since
+    // it may carry a discount.
+    if (!parts.every((n): n is number => n != null && written.has(n))) return null;
+    const sum = parts.reduce((s, n) => s + n, 0);
+    const total = low != null && low > Math.max(...parts) && written.has(low) ? low : sum;
+    return { low: total, high: null, parts, summary: `${money(total)} for ${parts.length} parts (${parts.map(money).join(" + ")})`, quote: "" };
+  }
+  if (low == null) return null;
+  // "$45 and $60,000" read as 45 means 45,000.
+  const top = num(p.high);
+  if (low < 1000 && top != null && top >= 1000 && shortThousands(text).includes(low * 1000)) low *= 1000;
   // Line items the model added up ("footing $2,200" + "mounting $1,400" = 3600,
   // Dan Bertolet, 2026-11-01) count when every part is written in the message.
   if (!written.has(low) && !isSumOf(low, written)) return null;
   const rawHigh = num(p.high);
   const high = rawHigh != null && rawHigh > low && written.has(rawHigh) ? rawHigh : null;
   const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "");
-  const money = (n: number) => `$${n.toLocaleString("en-US")}`;
   return {
     low,
     high,
@@ -262,11 +286,14 @@ export function parseQuote(p: Record<string, unknown>, text: string): Omit<Quote
   };
 }
 
+/** A message time as a number: emails carry a "-06:00" offset and texts a "Z", so the strings do not sort. No date sorts last. */
+export const when = (at: string | undefined): number => Date.parse(at || "") || 0;
+
 /**
  * The newest quote in Chris's messages, reading at most MAX_MESSAGES of his
  * emails and texts newest first. Null when none of them carries a price.
  */
-export async function latestQuote(entries: CorrespondenceEntry[]): Promise<QuotedEstimate | null | typeof FAILED> {
+export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?: (answer: string) => void } = {}): Promise<QuotedEstimate | null | typeof FAILED> {
   // Chris's own messages, plus his earlier emails as quoted in customers'
   // replies, newest first.
   const candidates = entries
@@ -282,12 +309,12 @@ export async function latestQuote(entries: CorrespondenceEntry[]): Promise<Quote
       }
       return [];
     })
-    .sort((a, b) => (b.at || "").localeCompare(a.at || ""))
+    .sort((a, b) => when(b.at) - when(a.at))
     // Every reply in a thread quotes the same email again; read it once.
     .filter((c, i, all) => all.findIndex((o) => squash(o.words) === squash(c.words)) === i)
     .slice(0, MAX_MESSAGES);
   for (const { e, words, at } of candidates) {
-    const q = await extractQuote(words);
+    const q = await extractQuote(words, opts);
     // A message that could not be read stops the scan: an older price must not
     // stand in for a newer one nobody has read yet.
     if (q === FAILED) return FAILED;
