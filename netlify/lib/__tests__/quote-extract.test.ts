@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsIn, parseQuote, when } from "../quote-extract";
+import { amountsIn, extractQuote, parseQuote, when } from "../quote-extract";
 
 const THREE = "Our bid for the patio is $40,000. Second, a new driveway for $12,350. Finally, our bid for the walkway is $6,900.";
 const price = (kind: string, amount: number, to: number | null = null) => ({ kind, amount, to });
@@ -14,8 +14,8 @@ describe("a bid with several parts", () => {
   });
   it("keeps the total Chris wrote, which may carry a discount", () => {
     expect(parseQuote({ prices: [...work, price("total", 57000)] }, `${THREE} All together: $57,000.`)?.low).toBe(57000);
-    // A total he did not write is made up.
-    expect(parseQuote({ prices: [...work, price("total", 57000)] }, THREE)).toBeNull();
+    // A total he did not write is the model's own, so ours is used.
+    expect(parseQuote({ prices: [...work, price("total", 57000)] }, THREE)?.low).toBe(59250);
   });
   it("leaves an optional extra out of the total", () => {
     const text = `${THREE} A front step would be an additional $1000.`;
@@ -36,6 +36,26 @@ describe("a choice", () => {
     const text = "The lower section is $4000. If we did both, the total would be $6500.";
     for (const kind of ["work", "choice"]) expect(parseQuote({ prices: [price(kind, 4000), price("choice", 6500)] }, text)).toMatchObject({ low: 4000, high: 6500 });
   });
+});
+
+describe("a choice beside the job's own price", () => {
+  it("counts the whole job as the dearest choice", () => {
+    const text = "All 30 stairs is $19,000. Only the top ones: $15,500. Only the lower ones: $11,500.";
+    expect(parseQuote({ prices: [price("work", 19000), price("choice", 15500), price("choice", 11500)] }, text)).toMatchObject({ low: 11500, high: 19000 });
+  });
+  it("ignores a separate small job next to real choices", () => {
+    const text = "Plain finish $8,400, sand finish $10,000. Raising the old stairs: $3,500.";
+    expect(parseQuote({ prices: [price("choice", 8400), price("choice", 10000), price("work", 3500)] }, text)).toMatchObject({ low: 8400, high: 10000 });
+  });
+  it("ignores one lower figure: an add-on, or a price he turned down", () => {
+    const text = "I can't get to $30,000, but the total would be $34,000.";
+    expect(parseQuote({ prices: [price("choice", 30000), price("total", 34000)] }, text)).toMatchObject({ low: 34000, high: null });
+  });
+});
+
+it("does not ask about a message with no dollar figure", async () => {
+  process.env.OPENROUTER_API_KEY = "test";
+  expect(await extractQuote("Could you do 1030 or 1045? 8155 1st Ave S, (206) 555-0100")).toBeNull();
 });
 
 describe("a range", () => {

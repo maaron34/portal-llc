@@ -165,8 +165,10 @@ export async function extractQuote(
   opts: { timeoutMs?: number; onRaw?: (answer: string) => void } = {}
 ): Promise<Omit<QuotedEstimate, "source" | "at" | "message_id"> | null | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
-  // No dollar figure at all means no quote; skip the model call.
-  if (!key || !/\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d{3,}|\d\s?(dollars|bucks)\b/i.test(text)) return null;
+  // No dollar figure at all means no quote; skip the model call. A bare number is
+  // a phone, an address or a time ("1030 or 1045" once read as a price range):
+  // Chris has never written a price without a "$" or a "K".
+  if (!key || !/\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d\s?(dollars|bucks)\b/i.test(text)) return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 8000);
   try {
@@ -255,7 +257,11 @@ export function parseQuote(p: Record<string, unknown>, text: string): Omit<Quote
     if (amount == null) return null;
     // "$45 and $60,000" read as 45 means 45,000.
     if (amount < 1000 && to != null && to >= 1000 && short.includes(amount * 1000)) amount *= 1000;
-    if (!written.has(amount)) return null;
+    if (!written.has(amount)) {
+      // A total the model worked out itself: the pieces are added up below.
+      if (x.kind === "total") continue;
+      return null;
+    }
     prices.push({ amount, to: to != null && to > amount && written.has(to) ? to : null, kind: String(x.kind) });
   }
   const of = (kind: string) => prices.filter((x) => x.kind === kind);
@@ -263,17 +269,28 @@ export function parseQuote(p: Record<string, unknown>, text: string): Omit<Quote
   const work = of("work");
   const total = of("total").at(-1);
   // Choices are alternatives, so they show as cheapest to dearest.
-  const choices = [...of("choice"), ...(of("choice").length === 1 ? [...work, ...of("total")] : [])];
+  const choices = of("choice");
+  const base = total?.amount ?? sum(work.map((x) => x.amount));
+  const most = Math.max(0, ...choices.map((x) => x.to ?? x.amount));
   let low: number, high: number | null;
   let parts: number[] | undefined;
-  if (choices.length) {
-    low = Math.min(...choices.map((x) => x.amount));
-    high = Math.max(...choices.map((x) => x.to ?? x.amount));
+  // One choice below the job's own price is an add-on or a price he turned down,
+  // not another way to do the job.
+  if (choices.length > 1 || (choices.length === 1 && most > base)) {
+    // The job itself can be the third choice: "all 35 stairs is $19,000; only
+    // the upper ones $15,500; only the lower ones $11,500".
+    const single = choices.length === 1 || base > most ? (total ? [total] : work.length === 1 ? work : []) : [];
+    const all = [...choices, ...single];
+    low = Math.min(...all.map((x) => x.amount));
+    high = Math.max(...all.map((x) => x.to ?? x.amount));
   } else if (total || work.length) {
     // A total Chris wrote wins over ours, since it may carry a discount.
-    low = total?.amount ?? sum(work.map((x) => x.amount));
+    low = base;
     high = total ? total.to : sum(work.map((x) => x.to ?? x.amount));
     if (work.length > 1 && work.every((x) => x.to == null)) parts = work.map((x) => x.amount);
+  } else if (choices.length) {
+    low = choices[0].amount;
+    high = choices[0].to;
   } else return null;
   if (high != null && high <= low) high = null;
   const money = (n: number) => `$${n.toLocaleString("en-US")}`;
