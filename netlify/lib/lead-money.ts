@@ -62,10 +62,10 @@ export function moneyPrint(raw: Raw): string {
 }
 
 /** What is still owed on each invoice, without the bills Chris wrote off. */
-function openBalances(raw: Raw): number[] {
+function openBalances(raw: Raw, list = invoices(raw)): number[] {
   const gone = (raw?.written_off as { invoices?: unknown } | null | undefined)?.invoices;
   const off = new Set(Array.isArray(gone) ? gone.map(String) : []);
-  return invoices(raw)
+  return list
     .filter((i) => !off.has(String(i.number)))
     .map((i) => Number(i.balance) || 0)
     .filter((b) => b >= MIN_OWED);
@@ -139,6 +139,9 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; c
   if (!moneyPrint(lead.raw) || parsed.suggest_stage === "lost" || lead.stage === "lost") return parsed;
   const m = moneyOn(lead.raw);
   const done = lead.stage === "completed";
+  // A set work day does not hide a deposit still unpaid: the card says both.
+  const due = openBalances(lead.raw, invoices(lead.raw).filter((i) => billKind(lead.raw, i) === "deposit")).reduce((s, b) => s + b, 0);
+  if (parsed.action === "schedule_job" && due > 0) return { ...parsed, action: "collect_payment", next_step: `${dollars(due)} deposit not paid yet. ${parsed.next_step}` };
   const lastAt = Math.max(-Infinity, ...(lead.correspondence ?? []).filter((e) => !(e.direction === "out" && e.source === "quo-auto")).map((e) => new Date(e.at).getTime()).filter(Number.isFinite));
   // On a job Chris marked completed, an old thread has no next step left in it:
   // one card asked whether a start date from two months back had happened.
