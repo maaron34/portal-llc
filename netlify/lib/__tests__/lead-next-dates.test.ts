@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { dateNote, enforceWorkDay, transcript } from "../lead-next";
+
+const SAT = "2026-12-26T19:22:00Z"; // Saturday Dec 26, 11:22am Seattle
+const MON = "2026-12-07T20:00:00Z"; // Monday Dec 7, noon Seattle
+
+describe("dates a message means, counted from the day it was written (2026-12-26)", () => {
+  it("starts next week on the coming Monday, on a weekend and midweek", () => {
+    expect(dateNote("We can get started next week", SAT)).toBe('; "next week" = Mon, Dec 28 to Sun, Jan 3');
+    expect(dateNote("next week works", "2026-12-27T20:00:00Z")).toBe('; "next week" = Mon, Dec 28 to Sun, Jan 3');
+    expect(dateNote("next week works", "2026-12-23T16:24:00Z")).toBe('; "next week" = Mon, Dec 28 to Sun, Jan 3');
+  });
+
+  it("uses the Seattle day, not the UTC one", () => {
+    // Sunday 7pm in Seattle is already Monday in UTC.
+    expect(dateNote("next week", "2026-12-28T03:00:00Z")).toContain("Mon, Dec 28");
+  });
+
+  it("dates a weekday inside or beside next week", () => {
+    expect(dateNote("Tuesday of next week if that works?", SAT)).toContain('"Tuesday" = Tue, Dec 29');
+    expect(dateNote("We could start Monday if that works", SAT)).toBe('; "Monday" = Mon, Dec 28');
+    expect(dateNote("next week on Thursday", MON)).toContain('"Thursday" = Thu, Dec 17');
+    expect(dateNote("Thursday next week", MON)).toContain('"Thursday" = Thu, Dec 17');
+    expect(dateNote("Tuesday next week", "2026-12-08T20:00:00Z")).toContain('"Tuesday" = Tue, Dec 15');
+    expect(dateNote("next Tuesday", SAT)).toBe('; "Tuesday" = Tue, Dec 29');
+  });
+
+  it("says nothing when a day could mean either week, is past, or has its date", () => {
+    expect(dateNote("next Thursday", MON)).toBe("");
+    expect(dateNote("Friday or next week", MON)).toBe('; "next week" = Mon, Dec 14 to Sun, Dec 20');
+    expect(dateNote("the week after next week", MON)).toBe("");
+    expect(dateNote("since Monday, and last Friday", SAT)).toBe("");
+    expect(dateNote("Thursday, 12/17 or Tuesday the 15th or Fri Dec 11 or Tues 8th", MON)).toBe("");
+    expect(dateNote("I sat in the sun with a friend", MON)).toBe("");
+    expect(dateNote("Monday works", MON)).toBe("");
+  });
+
+  it("puts the dates in the brackets before the message", () => {
+    const at = "2026-12-26T19:22:00Z";
+    const text = transcript(
+      { created_at: at, message: null, stage: "quoted", name: "A", raw: {} } as never,
+      [{ id: "1", at, direction: "out", type: "text", source: "chris-cell", body: "Start next week?" }] as never,
+      new Date("2026-12-27T00:00:00Z")
+    );
+    expect(text).toContain('11:22 AM; "next week" = Mon, Dec 28 to Sun, Jan 3] Chris (text): Start next week?');
+  });
+});
+
+describe("an accepted job's day is work, not a visit (2026-12-26)", () => {
+  const card = { action: "schedule" as const, next_step: "Site visit Tue, Dec 29 at 8:30am.", visit_at: null, evidence: null, suggest_stage: "booked" as const };
+  it("renames a visit on a priced job the model calls booked", () => {
+    const out = enforceWorkDay(card, { stage: "quoted", raw: {} } as never);
+    expect(out).toMatchObject({ action: "schedule_job", next_step: "Work day Tue, Dec 29 at 8:30am." });
+    expect(enforceWorkDay({ ...card, action: "visit_booked", visit_at: "2026-12-29T16:30:00.000Z" }, { stage: "quoted", raw: {} } as never).visit_at).toBeNull();
+  });
+  it("leaves real visits alone", () => {
+    const visit = { ...card, suggest_stage: null };
+    expect(enforceWorkDay(visit, { stage: "quoted", raw: {} } as never)).toBe(visit);
+    expect(enforceWorkDay(card, { stage: "contacted", raw: {} } as never)).toBe(card);
+  });
+});

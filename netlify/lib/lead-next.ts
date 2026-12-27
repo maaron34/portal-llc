@@ -77,6 +77,39 @@ export function calendarLine(now = new Date()): string {
   return `Calendar (Seattle): ${days.join(", ")}`;
 }
 
+// Whole words only, and no bare "sat" or "sun": "I sat in the sun" names no day.
+const DAY_WORD = "(mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|saturday|sunday)";
+// "Tuesday the 15th", "Thursday, 12/17", "Fri Dec 11": the writer gave the date.
+const DATED = "(?!,?\\s*\\(?(?:the\\s+)?(?:\\d{1,2}\\/\\d|\\d{1,2}(?:st|nd|rd|th)\\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d))";
+
+/**
+ * What "next week" and a weekday mean in one message, counted from the day it
+ * was written. Weeks run Monday to Sunday, so "next week" written on a Saturday
+ * starts two days later. The model picked the week after, and two jobs showed
+ * one week late (2026-12-26). A day that could mean either week is left out.
+ */
+export function dateNote(words: string, at: string): string {
+  const day = seattleDay(new Date(at));
+  const plus = (n: number) => new Date(day.getTime() + n * DAY_MS);
+  const toNextMonday = 7 - ((day.getUTCDay() + 6) % 7);
+  const notes = new Map<string, string>();
+  const nextWeek = /\bnext week\b/i.test(words) && !/\bafter next\b/i.test(words);
+  if (nextWeek) notes.set("next week", `${dayLabel(plus(toNextMonday))} to ${dayLabel(plus(toNextMonday + 6))}`);
+  const re = new RegExp(`(\\bnext week,?\\s+(?:on\\s+)?)?(?:\\b(last|past|since|next)\\s+)?\\b${DAY_WORD}\\b${DATED}(,?\\s+(?:of\\s+)?next week\\b)?`, "gi");
+  for (const m of words.matchAll(re)) {
+    const [, before, lead, word, after] = m;
+    if (/^(last|past|since)$/i.test(lead || "")) continue;
+    const ahead = (WEEKDAYS.indexOf(word.slice(0, 3).toLowerCase()) - day.getUTCDay() + 7) % 7;
+    const inNextWeek = ahead === 0 ? 7 : ahead >= toNextMonday ? ahead : ahead + 7;
+    const saysNextWeek = nextWeek && Boolean(before || after);
+    // "Next Thursday" on a Monday, or a day named beside "next week", can mean either week.
+    const unsure = ahead === 0 ? !/^next$/i.test(lead || "") : ahead < toNextMonday && (Boolean(lead) || nextWeek);
+    if (unsure && !saysNextWeek) continue;
+    notes.set(word, dayLabel(plus(saysNextWeek || ahead === 0 ? inNextWeek : ahead)));
+  }
+  return [...notes].map(([w, d]) => `; "${w}" = ${d}`).join("");
+}
+
 /** The day in the calendar window with this weekday, nearest to the date given. */
 function nearestWithWeekday(wd: number, near: Date, now: Date): Date | null {
   const start = seattleDay(now).getTime() - 7 * DAY_MS;
@@ -144,7 +177,7 @@ export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage
     const who = e.direction === "out" ? "Chris" : "Customer";
     const kind = e.type === "call" ? "call" : e.type === "voicemail" ? "voicemail" : e.type === "note" ? "note" : e.type;
     const words = e.type === "call" ? e.body : ownWords(e.body || "").replace(/\s+/g, " ").slice(0, 700);
-    lines.push(`[${seattle(e.at)}] ${who} (${kind}): ${words || "(no text)"}`);
+    lines.push(`[${seattle(e.at)}${dateNote(words || "", e.at)}] ${who} (${kind}): ${words || "(no text)"}`);
   }
   // Said outright, because the model has read Chris's answer as still owed: Dan
   // Bertolet's card said "Reply" for 6 days after Chris sent the price and
@@ -165,8 +198,8 @@ Reply with JSON only:
 action, exactly one:
 - "call_back": the customer asked Chris to call them (voicemail or message says call me back, give me a call) and he has not called since.
 - "reply": the customer asked a question or sent something and is waiting on Chris's written answer; also a new request Chris has not answered yet.
-- "schedule": a site visit (to look at the job and price it) is being arranged but no time is settled.
-- "schedule_job": the job is agreed (signed, or deposit paid) and the work or pour date needs setting or confirming.
+- "schedule": a site visit (to look at the job and price it) is being arranged but no time is settled. Never for a customer who has accepted a price: the day they set is the work itself.
+- "schedule_job": the job is agreed (price accepted, signed, or deposit paid) and the work or pour date needs setting or confirming, or is set and still ahead. When the day is set, next_step says so ("Work starts Tue Nov 3 around 8am.") and never calls it a visit.
 - "estimate": Chris has what he needs (visited, or has photos/plans) and owes a price or a revised price.
 - "visit_booked": Chris and the customer agreed a specific day AND clock time for him to come look at the job (a site visit or walk-through), and it has not happened yet. A pour, a work day or a start date is not a visit. "I'll try to stop by Friday" or "aiming for tomorrow afternoon" with no agreed time is "schedule", not booked.
 - "collect_payment": the work is finished or invoiced and Chris is still owed money (final payment, balance, an invoice not yet paid). Chris's terms are a 50% deposit and the balance on completion.
@@ -188,7 +221,7 @@ Rules that are easy to get wrong:
 
 - Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." When it says "Final invoice paid.", write that instead. One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages or an invoice marked "(project complete)" do. When the newest invoice is marked "(deposit)", that work is still ahead. Never tell Chris to collect an invoice that shows $0 owed. Never work out an amount owed yourself: the price is before tax and payments include it, so subtracting them is wrong. Use only a "still owed" amount as written.
 
-- Take every weekday and date from the Calendar line. Never work out a weekday or date yourself. "Friday" in a message means the next Friday after that message's date, found in the Calendar line.
+- Take every weekday and date from the Calendar line. Never work out a weekday or date yourself. "Friday" in a message means the next Friday after that message's date, found in the Calendar line. When the brackets before a message give a date for its words ("next week" = ..., "Tuesday" = ...), use exactly that date.
 
 Read the newest messages most carefully: a later message overrides an earlier one. If the last word is the customer's and asks for something, the action is Chris's. Never invent a date, time or price that is not in the messages.`;
 
@@ -307,6 +340,23 @@ export function enforceWaiting(
   };
 }
 
+/**
+ * An accepted job's day is the work, not a site visit. A customer accepted the
+ * price and a start day, and the card said "Site visit Tue" (2026-12-26). Once the
+ * day passed, the CRM would have asked Chris for an estimate. The model's own
+ * "booked" or "signed" on a priced lead says the job is agreed, so it decides.
+ */
+export function enforceWorkDay(
+  parsed: Omit<LeadNext, "based_on" | "at" | "model">,
+  lead: Pick<LeadRow, "stage" | "raw">
+): Omit<LeadNext, "based_on" | "at" | "model"> {
+  if (parsed.action !== "schedule" && parsed.action !== "visit_booked") return parsed;
+  if (parsed.suggest_stage !== "booked" && parsed.suggest_stage !== "signed") return parsed;
+  const priced = Boolean((lead.raw?.quoted_estimate as { summary?: unknown } | undefined)?.summary) || !["new", "contacted"].includes(lead.stage);
+  if (!priced) return parsed;
+  return { ...parsed, action: "schedule_job", visit_at: null, next_step: clip(parsed.next_step.replace(/\b(?:site )?visit\b/i, (w) => (/^[SV]/.test(w) ? "Work day" : "work day"))) };
+}
+
 export async function readNext(
   lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw" | "correspondence">,
   opts: { timeoutMs?: number; now?: Date } = {}
@@ -342,7 +392,7 @@ export async function readNext(
     const raw = data?.choices?.[0]?.message?.content;
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
-    const parsed = read ? enforceMoney(enforceWaiting(read, entries, lead.name), lead, now) : null;
+    const parsed = read ? enforceMoney(enforceWorkDay(enforceWaiting(read, entries, lead.name), lead), lead, now) : null;
     if (!parsed) {
       // The answer is the only clue to a failure, and it holds no secrets.
       console.error("lead-next unusable answer:", String(raw).slice(0, 400));
