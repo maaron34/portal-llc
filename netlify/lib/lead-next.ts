@@ -281,7 +281,8 @@ function quoted(evidence: unknown, text: string, needsTime: boolean): string | n
 
 /** True when the step gives a clock time and nobody in the thread wrote that hour. */
 export function unsaidTime(step: string, text: string): boolean {
-  const hours = [...step.matchAll(/\b(\d{1,2})(?::\d{2})?\s*(?:am|pm)\b/gi)].map((m) => m[1]);
+  const hours = [...step.matchAll(/\b(\d{1,2})(?::\d{2})?\s*(?:am|pm)\b/gi)].flatMap((m) => (/pm$/i.test(m[0]) && m[1] !== "12" ? [m[1], String(Number(m[1]) + 12)] : [m[1]]));
+  if (/\bnoon\b/i.test(step)) hours.push("12");
   if (!hours.length) return false;
   // Messages and the request only, without our own time stamps or a reply header's.
   const said = text

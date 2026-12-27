@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { enforceMoney } from "../lead-money";
-import { dateNote, enforceWorkDay, parseNext, transcript } from "../lead-next";
+import { dateNote, enforceWorkDay, parseNext, transcript, unsaidTime } from "../lead-next";
 
 const SAT = "2026-12-26T19:22:00Z"; // Saturday Dec 26, 11:22am Seattle
 const MON = "2026-12-07T20:00:00Z"; // Monday Dec 7, noon Seattle
@@ -102,6 +102,12 @@ describe("a visit time nobody wrote", () => {
   const read = (line: string) => parseNext({ action: "visit_booked", next_step: "Visit the walkway on Sat Oct 31 at 10am.", visit_at: "2026-10-31T10:00", evidence: null, suggest_stage: null }, `Today: Fri, Oct 30, 2026, 3:00 PM\n\n[Thu, Oct 1, 2026, 10:35 AM] Customer (email): ${line}`, now)?.next_step;
   it("never reaches the card", () => {
     for (const line of ["Here is my address. Thanks", "Address below. On Wed, Sep 30, 2026 at 10:18 PM Chris wrote:", "I am free after 4pm"]) expect(read(line), line).toBe("No visit time is set. Agree on a day and time.");
+  });
+  it("covers noon and 24-hour times", () => {
+    const said = (line: string) => `[Thu, Oct 1, 2026, 10:35 AM] Customer (email): ${line}`;
+    expect(unsaidTime("Visit Sat Oct 31 at noon.", said("Please come Saturday"))).toBe(true);
+    expect(unsaidTime("Visit Sat Oct 31 at noon.", said("Saturday at 12 works"))).toBe(false);
+    expect(unsaidTime("Can meet Sat Oct 31 at 4:30pm.", said("I can meet Saturday at 16:30"))).toBe(false);
   });
   it("is left alone when a message names a time", () => {
     for (const line of ["Saturday at 10am works", "Saturday at 10 works", "around ten is good", "10:30 or later", "between 10-2"]) expect(read(line), line).toBe("Visit the walkway on Sat Oct 31 at 10am.");
