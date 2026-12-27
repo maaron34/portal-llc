@@ -344,16 +344,17 @@ export function enforceWaiting(
  * An accepted job's day is the work, not a site visit. A customer accepted the
  * price and a start day, and the card said "Site visit Tue" (2026-12-26). Once the
  * day passed, the CRM would have asked Chris for an estimate. The model's own
- * "booked" or "signed" on a priced lead says the job is agreed, so it decides.
+ * "booked" or "signed" on a quoted lead says the job is agreed, so it decides.
  */
 export function enforceWorkDay(
   parsed: Omit<LeadNext, "based_on" | "at" | "model">,
-  lead: Pick<LeadRow, "stage" | "raw">
+  lead: Pick<LeadRow, "stage">
 ): Omit<LeadNext, "based_on" | "at" | "model"> {
   if (parsed.action !== "schedule" && parsed.action !== "visit_booked") return parsed;
   if (parsed.suggest_stage !== "booked" && parsed.suggest_stage !== "signed") return parsed;
-  const priced = Boolean((lead.raw?.quoted_estimate as { summary?: unknown } | undefined)?.summary) || !["new", "contacted"].includes(lead.stage);
-  if (!priced) return parsed;
+  // A ballpark sent before a visit leaves the lead at "contacted", and the model
+  // has called such visits "booked" too, so a price on record is not enough.
+  if (lead.stage === "new" || lead.stage === "contacted") return parsed;
   return { ...parsed, action: "schedule_job", visit_at: null, next_step: clip(parsed.next_step.replace(/\b(?:site )?visit\b/i, (w) => (/^[SV]/.test(w) ? "Work day" : "work day"))) };
 }
 

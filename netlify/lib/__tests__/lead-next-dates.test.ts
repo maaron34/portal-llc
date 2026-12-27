@@ -56,6 +56,6 @@ describe("an accepted job's day is work, not a visit (2026-12-26)", () => {
   it("leaves real visits alone", () => {
     const visit = { ...card, suggest_stage: null };
     expect(enforceWorkDay(visit, { stage: "quoted", raw: {} } as never)).toBe(visit);
-    expect(enforceWorkDay(card, { stage: "contacted", raw: {} } as never)).toBe(card);
+    expect(enforceWorkDay(card, { stage: "contacted", raw: { quoted_estimate: { summary: "$3,800" } } } as never)).toBe(card);
   });
 });
