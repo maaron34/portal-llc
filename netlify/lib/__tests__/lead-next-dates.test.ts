@@ -29,6 +29,9 @@ describe("dates a message means, counted from the day it was written (2026-12-26
     expect(dateNote("next Thursday", MON)).toBe("");
     expect(dateNote("Friday or next week", MON)).toBe('; "next week" = Mon, Dec 14 to Sun, Dec 20');
     expect(dateNote("the week after next week", MON)).toBe("");
+    expect(dateNote("Tuesday last week", MON)).toBe("");
+    expect(dateNote("Tuesday of the week after next", MON)).toBe("");
+    expect(dateNote("Tue. Dec 15 or Thursday 17 December", MON)).toBe("");
     expect(dateNote("since Monday, and last Friday", SAT)).toBe("");
     expect(dateNote("Thursday, 12/17 or Tuesday the 15th or Fri Dec 11 or Tues 8th", MON)).toBe("");
     expect(dateNote("I sat in the sun with a friend", MON)).toBe("");

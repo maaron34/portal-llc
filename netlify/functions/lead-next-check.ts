@@ -1,8 +1,8 @@
 /**
  * POST /.netlify/functions/lead-next-check - the card lead-next WOULD write for
  * one lead, without saving it. Passcode-gated (Bearer OPS_PASSCODE). Body:
- * { lead_id, as_of? }; as_of (ISO time) replays the conversation as it stood
- * then. Exists because the OpenRouter key lives only in Netlify, so the card
+ * { lead_id, as_of? }; as_of (ISO time) replays the messages as they stood
+ * then; the stage, price, and QuickBooks figures are always today's. Exists because the OpenRouter key lives only in Netlify, so the card
  * reader cannot be run from a laptop.
  */
 
