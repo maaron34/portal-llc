@@ -13,7 +13,7 @@
  */
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
-import { enforceMoney, moneyLine, moneyPrint } from "./lead-money";
+import { billKind, enforceMoney, moneyLine, moneyPrint } from "./lead-money";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
 const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-haiku-4.5";
@@ -127,7 +127,7 @@ export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage
   }
   const invs = lead.raw?.invoices as { number?: unknown; date?: unknown; total?: unknown; balance?: unknown }[] | undefined;
   if (Array.isArray(invs) && invs.length) {
-    const list = invs.map((x) => `#${String(x.number)} on ${String(x.date)}: $${Number(x.total).toLocaleString("en-US")} (still owed $${Number(x.balance).toLocaleString("en-US")})`);
+    const list = invs.map((x) => `#${String(x.number)}${{ deposit: " (deposit)", final: " (project complete)", none: "" }[billKind(lead.raw, x) ?? "none"]} on ${String(x.date)}: $${Number(x.total).toLocaleString("en-US")} (still owed $${Number(x.balance).toLocaleString("en-US")})`);
     lines.push(`QuickBooks invoices: ${list.join("; ")}`);
   }
   const totals = moneyLine(lead.raw);
@@ -186,7 +186,7 @@ Rules that are easy to get wrong:
 
 - When the last message is Chris's and it answers the customer (a price, an answer to their question, a question back to them), the action is "waiting", even if an older customer message asked something. Use "reply" or "estimate" only when the customer wrote after Chris, or Chris's last message promised something he has not sent yet ("I'll send the numbers tomorrow").
 
-- Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages do. Never tell Chris to collect an invoice that shows $0 owed. Never work out an amount owed yourself: the price is before tax and payments include it, so subtracting them is wrong. Use only a "still owed" amount as written.
+- Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." When it says "Final invoice paid.", write that instead. One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages or an invoice marked "(project complete)" do. When the newest invoice is marked "(deposit)", that work is still ahead. Never tell Chris to collect an invoice that shows $0 owed. Never work out an amount owed yourself: the price is before tax and payments include it, so subtracting them is wrong. Use only a "still owed" amount as written.
 
 - Take every weekday and date from the Calendar line. Never work out a weekday or date yourself. "Friday" in a message means the next Friday after that message's date, found in the Calendar line.
 
