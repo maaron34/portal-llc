@@ -263,6 +263,20 @@ const HEADER = /\bOn (Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? [A-Z][a-z]{2,8}\.? \d
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
+/**
+ * The model's quote, only as far as the thread really says it. It sometimes
+ * joins two messages ("Friday at 3 o'clock, please. Great. See you then!"), and
+ * an agreed visit lost its time that way, so a joined quote keeps the sentence
+ * that is there word for word (for a visit, the one with the time in it).
+ */
+function quoted(evidence: unknown, text: string, needsTime: boolean): string | null {
+  if (typeof evidence !== "string" || !evidence.trim()) return null;
+  const thread = norm(text);
+  if (thread.includes(norm(evidence))) return evidence.trim().slice(0, 160);
+  const parts = evidence.split(/(?<=[.!?])\s+|\s*(?:\.{3}|\u2026|\n)\s*/).map((x) => x.trim()).filter((x) => x.length >= 12 && thread.includes(norm(x)));
+  return (needsTime ? parts.find((x) => CLOCK.test(x)) : parts[0])?.slice(0, 160) ?? null;
+}
+
 /** Validate the model's answer against the thread it read. Null when unusable. */
 export function parseNext(p: Record<string, unknown>, text: string, now = new Date()): Omit<LeadNext, "based_on" | "at" | "model"> | null {
   const action = ACTIONS.find((a) => a === p.action);
@@ -297,7 +311,7 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
       }
     }
   }
-  const ev = typeof p.evidence === "string" && p.evidence.trim() && norm(text).includes(norm(p.evidence)) ? p.evidence.trim().slice(0, 160) : null;
+  const ev = quoted(p.evidence, text, action === "visit_booked");
   // A booked visit needs its time written in the thread, quoted as evidence; the
   // model put "2pm" on a visit nobody had set (Paolina, 2026-10-30).
   // An email header's timestamp ("On Wed, Sep 30, 2026 at 9:18 PM ... wrote") is not an agreed time.

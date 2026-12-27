@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateNote, enforceWorkDay, transcript } from "../lead-next";
+import { dateNote, enforceWorkDay, parseNext, transcript } from "../lead-next";
 
 const SAT = "2026-12-26T19:22:00Z"; // Saturday Dec 26, 11:22am Seattle
 const MON = "2026-12-07T20:00:00Z"; // Monday Dec 7, noon Seattle
@@ -60,5 +60,17 @@ describe("an accepted job's day is work, not a visit (2026-12-26)", () => {
     const visit = { ...card, suggest_stage: null };
     expect(enforceWorkDay(visit, { stage: "quoted", raw: {} } as never)).toBe(visit);
     expect(enforceWorkDay(card, { stage: "contacted", raw: { quoted_estimate: { summary: "$3,800" } } } as never)).toBe(card);
+  });
+});
+
+describe("a quote joined from two messages", () => {
+  const now = new Date("2026-11-09T18:00:00Z");
+  const text = "Chris: Thanks. Let's pencil in Friday at 3 o'clock, please.\nCustomer: Great. See you then!";
+  const card = (evidence: string) => parseNext({ action: "visit_booked", next_step: "Visit Fri Nov 13 at 3pm.", visit_at: "2026-11-13T15:00", evidence, suggest_stage: null }, text, now);
+  it("keeps the agreed time when that sentence is really there", () => {
+    expect(card("Let's pencil in Friday at 3 o'clock, please. Great. See you then!")).toMatchObject({ action: "visit_booked", visit_at: "2026-11-13T23:00:00.000Z", evidence: "Let's pencil in Friday at 3 o'clock, please." });
+  });
+  it("still refuses a time nobody wrote", () => {
+    expect(card("Friday at 2 o'clock works for me. See you then!")).toMatchObject({ action: "schedule", visit_at: null });
   });
 });
