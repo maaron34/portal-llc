@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enforceMoney, moneyLine, moneyPrint } from "../lead-money";
+import { enforceMoney, moneyLine, moneyPrint, workByInvoice } from "../lead-money";
 
 const pay = (...amounts: number[]) => ({ total_paid: amounts.reduce((a, b) => a + b, 0), payments: amounts.map((amount, i) => ({ date: `2026-1${i}-01`, amount })) });
 const inv = (number: string, total: number, balance: number) => ({ number, date: "2026-12-01", total, balance });
@@ -94,6 +94,61 @@ describe("enforceMoney", () => {
     const lost = card({ suggest_stage: "lost" });
     expect(enforceMoney(lost, { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(100) } })).toEqual(lost);
     expect(enforceMoney(card(), { stage: "contacted", raw: {} })).toEqual(card());
+  });
+});
+
+describe("Chris's invoice labels", () => {
+  const bill = (number: string, date: string, kind: string | null, total = 1105.5, balance = 0) => ({ number, date, total, balance, kind });
+  const D = (n: string, date: string) => bill(n, date, "deposit");
+  const F = (n: string, date: string) => bill(n, date, "final");
+
+  it("reads where the work stands from the newest label", () => {
+    const work = (...invoices: unknown[]) => workByInvoice({ invoices });
+    expect(work(D("1", "2026-08-01"))).toBe("ahead");
+    expect(work(F("2", "2026-10-01"), D("1", "2026-08-01"))).toBe("finished");
+    expect(work(F("2", "2026-10-01"))).toBe("finished");
+    // A second job started after the first one was finished.
+    expect(work(D("1", "2026-03-01"), F("2", "2026-05-01"), D("3", "2026-10-01"))).toBe("ahead");
+    // Two jobs under way, one finished.
+    expect(work(D("1", "2026-06-01"), D("2", "2026-06-01"), F("3", "2026-06-20"))).toBeNull();
+    // The bill after the deposit has no label: it may be the final one.
+    expect(work(D("1", "2026-08-01"), bill("2", "2026-10-01", null))).toBeNull();
+    expect(work(bill("1", "2026-08-01", null))).toBeNull();
+    // An old finished job does not close one of two newer ones, or a newer bill with no label.
+    expect(work(F("0", "2026-01-01"), D("1", "2026-02-01"), D("2", "2026-02-02"), F("3", "2026-03-01"))).toBeNull();
+    expect(work(F("1", "2026-06-01"), bill("2", "2026-12-01", null))).toBeNull();
+    expect(workByInvoice({})).toBeNull();
+  });
+
+  it("lets Chris's own call in the CRM beat the label", () => {
+    expect(workByInvoice({ invoices: [F("2", "2026-10-01")], bill_kind: { "2": "deposit" } })).toBe("ahead");
+  });
+
+  it("closes a finished job whose deposit was booked under another name", () => {
+    const lead = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [F("2", "2026-10-01")] } };
+    const c = enforceMoney(card({ action: "schedule_job", next_step: "Set the work date." }), lead);
+    expect([c.action, c.next_step]).toEqual(["closed", "Final invoice paid in QuickBooks ($1,105.50)."]);
+    expect(moneyLine(lead.raw)).toMatch(/work is finished\. Final invoice paid\.$/);
+  });
+
+  it("does not call a deposit paid in two parts, or after an earlier job, paid in full", () => {
+    const split = { stage: "deposit_paid", raw: { customer: pay(400, 705.5), invoices: [D("1", "2026-10-01")] } };
+    expect(enforceMoney(card(), split).next_step).toBe("$1,105.50 deposit received. Set the work date.");
+    const second = { stage: "deposit_paid", raw: { pandadoc_amount: 2000, customer: pay(3000, 1105.5), invoices: [bill("0", "2026-01-01", "final", 3000), D("1", "2026-10-01")] } };
+    expect(enforceMoney(card(), second).next_step).toBe("$1,105.50 deposit received. Set the work date.");
+    expect(moneyLine(second.raw)).toContain("NOT paid in full.");
+  });
+
+  it("never says a written-off final invoice was paid", () => {
+    const raw = { pandadoc_amount: 2000, customer: pay(1105.5), invoices: [D("1", "2026-08-01"), bill("2", "2026-10-01", "final", 1105.5, 1105.5)], written_off: { invoices: ["2"] } };
+    expect(enforceMoney(card({ action: "schedule_job", next_step: "Set the date." }), { stage: "deposit_paid", raw }).next_step).toBe("Nothing more owed in QuickBooks ($1,105.50).");
+  });
+
+  it("collects an unpaid final invoice, and rebuilds the card when a label appears", () => {
+    const raw = { customer: pay(1105.5), invoices: [D("1", "2026-08-01"), bill("2", "2026-10-01", "final", 1105.5, 1105.5)] };
+    expect(enforceMoney(card(), { stage: "deposit_paid", raw }).next_step).toBe("$1,105.50 still owed in QuickBooks. Follow up on the invoice.");
+    expect(moneyPrint({ invoices: [D("1", "2026-08-01")] })).not.toBe(moneyPrint({ invoices: [D("1", "2026-11-01")] }));
+    expect(moneyPrint({ invoices: [bill("1", "2026-08-01", null)] })).not.toBe(moneyPrint({ invoices: [D("1", "2026-08-01")] }));
   });
 });
 
