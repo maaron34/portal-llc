@@ -80,7 +80,7 @@ export function calendarLine(now = new Date()): string {
 // Whole words only, and no bare "sat" or "sun": "I sat in the sun" names no day.
 const DAY_WORD = "(mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|saturday|sunday)";
 // "Tuesday the 15th", "Thursday, 12/17", "Fri Dec 11": the writer gave the date.
-const DATED = "(?![.,]*\\s*\\(?(?:the\\s+)?(?:\\d{1,2}\\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\\d{1,2}\\/\\d|\\d{1,2}(?:st|nd|rd|th)\\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d))";
+const DATED = "(?![.,]*\\s*\\(?(?:the\\s+)?(?:\\d{4}-\\d|\\d{1,2}\\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\\d{1,2}\\/\\d|\\d{1,2}(?:st|nd|rd|th)\\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d))";
 
 /**
  * What "next week" and a weekday mean in one message, counted from the day it
@@ -106,7 +106,9 @@ export function dateNote(words: string, at: string): string {
     const saysNextWeek = nextWeek && Boolean(before || after);
     // "Next Thursday" on a Monday, or a day named beside "next week", can mean either week.
     const unsure = ahead === 0 ? !/^next$/i.test(lead || "") : ahead < toNextMonday && (Boolean(lead) || nextWeek);
-    if (unsure && !saysNextWeek) continue;
+    // "Tuesday this week", written on a Saturday, is a day already gone.
+    const gone = ahead >= toNextMonday && /\bthis week\b/i.test(words) && !nextWeek;
+    if (gone || (unsure && !saysNextWeek)) continue;
     notes.set(word, dayLabel(plus(saysNextWeek || ahead === 0 ? inNextWeek : ahead)));
   }
   return [...notes].map(([w, d]) => `; "${w}" = ${d}`).join("");
@@ -281,7 +283,7 @@ function quoted(evidence: unknown, text: string, needsTime: boolean): string | n
 export function parseNext(p: Record<string, unknown>, text: string, now = new Date()): Omit<LeadNext, "based_on" | "at" | "model"> | null {
   const action = ACTIONS.find((a) => a === p.action);
   if (!action) return null;
-  const step = typeof p.next_step === "string" ? p.next_step.replace(/\s*—\s*/g, " - ").replace(/\s+/g, " ").trim() : "";
+  let step = typeof p.next_step === "string" ? p.next_step.replace(/\s*—\s*/g, " - ").replace(/\s+/g, " ").trim() : "";
   if (!step) return null;
   let visit: string | null = null;
   if (action === "visit_booked" && typeof p.visit_at === "string") {
@@ -295,7 +297,9 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
   }
   // The weekday a person wrote beats the date the model worked out: "Friday at
   // 5 o'clock" saved as Saturday Dec 12 (Lance Hammer, 2026-12-09).
-  const evText = typeof p.evidence === "string" ? p.evidence.toLowerCase() : "";
+  // Only from words the thread really has.
+  const ev = quoted(p.evidence, text, action === "visit_booked");
+  const evText = (ev ?? "").toLowerCase();
   // Whole weekday words only: "friend" is not Friday.
   const WEEKDAY_WORDS = [/\bsun(day)?\b/, /\bmon(day)?\b/, /\btue(s|sday)?\b/, /\bwed(nesday)?\b/, /\bthu(r|rs|rsday)?\b/, /\bfri(day)?\b/, /\bsat(urday)?\b/];
   const named = WEEKDAY_WORDS.map((re, i) => (re.test(evText) ? i : -1)).filter((i) => i >= 0);
@@ -311,7 +315,6 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
       }
     }
   }
-  const ev = quoted(p.evidence, text, action === "visit_booked");
   // A booked visit needs its time written in the thread, quoted as evidence; the
   // model put "2pm" on a visit nobody had set (Paolina, 2026-10-30).
   // An email header's timestamp ("On Wed, Sep 30, 2026 at 9:18 PM ... wrote") is not an agreed time.
@@ -319,6 +322,10 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
   // "Booked" without a date it can show is only a visit being arranged.
   const finalAction: NextAction = action === "visit_booked" && !visit ? "schedule" : action;
   const stage = STAGE_HINTS.find((s) => s === p.suggest_stage) ?? null;
+  // No message names any clock time, so one on the card is made up: a card said
+  // "Sat at 10am" when nobody had set a day.
+  const said = text.split("\n").filter((l) => /^\[|^Request from/.test(l)).map((l) => l.replace(/^\[[^\]]*\]/, "")).join("\n");
+  if (finalAction === "schedule" && CLOCK.test(step) && !CLOCK.test(said)) step = "No visit time is set. Agree on a day and time.";
   return { action: finalAction, next_step: clip(fixWeekdayDates(step, now)), visit_at: visit, evidence: ev, suggest_stage: stage };
 }
 

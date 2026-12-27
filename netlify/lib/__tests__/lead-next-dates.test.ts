@@ -33,6 +33,8 @@ describe("dates a message means, counted from the day it was written (2026-12-26
     expect(dateNote("Tuesday last week", MON)).toBe("");
     expect(dateNote("Tuesday of the week after next", MON)).toBe("");
     expect(dateNote("Tue. Dec 15 or Thursday 17 December", MON)).toBe("");
+    expect(dateNote("This week on Tuesday", SAT)).toBe("");
+    expect(dateNote("Monday 2026-12-21", SAT)).toBe("");
     expect(dateNote("since Monday, and last Friday", SAT)).toBe("");
     expect(dateNote("Thursday, 12/17 or Tuesday the 15th or Fri Dec 11 or Tues 8th", MON)).toBe("");
     expect(dateNote("I sat in the sun with a friend", MON)).toBe("");
@@ -84,7 +86,21 @@ describe("a quote joined from two messages", () => {
   it("keeps the agreed time when that sentence is really there", () => {
     expect(card("Let's pencil in Friday at 3 o'clock, please. Great. See you then!")).toMatchObject({ action: "visit_booked", visit_at: "2026-11-13T23:00:00.000Z", evidence: "Let's pencil in Friday at 3 o'clock, please." });
   });
+  it("does not move the visit to a weekday nobody wrote", () => {
+    expect(card("Thursday works. Let's pencil in Friday at 3 o'clock, please.")).toMatchObject({ visit_at: "2026-11-13T23:00:00.000Z" });
+  });
   it("still refuses a time nobody wrote", () => {
     expect(card("Friday at 2 o'clock works for me. See you then!")).toMatchObject({ action: "schedule", visit_at: null });
+  });
+});
+
+describe("a visit time nobody wrote", () => {
+  const now = new Date("2026-10-30T22:00:00Z");
+  const read = (line: string) => parseNext({ action: "visit_booked", next_step: "Visit the walkway on Sat Oct 31 at 10am.", visit_at: "2026-10-31T10:00", evidence: null, suggest_stage: null }, `Today: Fri, Oct 30, 2026, 3:00 PM\n\n[Thu, Oct 1, 2026, 10:35 AM] Customer (email): ${line}`, now)?.next_step;
+  it("never reaches the card", () => {
+    expect(read("Here is my address. Thanks")).toBe("No visit time is set. Agree on a day and time.");
+  });
+  it("is left alone when a message names a time", () => {
+    expect(read("Saturday at 10am works")).toBe("Visit the walkway on Sat Oct 31 at 10am.");
   });
 });
