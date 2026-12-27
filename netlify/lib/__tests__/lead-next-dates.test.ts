@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { enforceMoney } from "../lead-money";
 import { dateNote, enforceWorkDay, parseNext, transcript } from "../lead-next";
 
 const SAT = "2026-12-26T19:22:00Z"; // Saturday Dec 26, 11:22am Seattle
@@ -59,7 +60,20 @@ describe("an accepted job's day is work, not a visit (2026-12-26)", () => {
   it("leaves real visits alone", () => {
     const visit = { ...card, suggest_stage: null };
     expect(enforceWorkDay(visit, { stage: "quoted", raw: {} } as never)).toBe(visit);
-    expect(enforceWorkDay(card, { stage: "contacted", raw: { quoted_estimate: { summary: "$3,800" } } } as never)).toBe(card);
+    // A visit is not a booked job, whatever ballpark was sent before it.
+    expect(enforceWorkDay(card, { stage: "contacted" })).toEqual({ ...card, suggest_stage: null });
+  });
+  it("does not leave a set work day waiting on the customer", () => {
+    const set = { ...card, action: "waiting" as const, next_step: "Work starts Tue Dec 29 around 8:30am." };
+    expect(enforceWorkDay(set, { stage: "quoted" }).action).toBe("schedule_job");
+    const asked = { ...set, next_step: "Waiting on the customer to confirm Tue Dec 29." };
+    expect(enforceWorkDay(asked, { stage: "quoted" })).toBe(asked);
+  });
+  it("names an unpaid deposit beside the work day", () => {
+    const set = { ...card, action: "schedule_job" as const, next_step: "Work starts Mon Dec 28 around 8:30am." };
+    const inv = (balance: number, kind: string) => ({ stage: "quoted", raw: { invoices: [{ number: "1", date: "2026-12-26", total: 1000, balance, kind }] } });
+    expect(enforceMoney(set, inv(1000, "deposit"))).toMatchObject({ action: "collect_payment", next_step: "$1,000 deposit not paid yet. Work starts Mon Dec 28 around 8:30am." });
+    expect(enforceMoney(set, inv(0, "deposit"))).toBe(set);
   });
 });
 

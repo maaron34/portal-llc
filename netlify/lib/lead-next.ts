@@ -201,10 +201,10 @@ action, exactly one:
 - "call_back": the customer asked Chris to call them (voicemail or message says call me back, give me a call) and he has not called since.
 - "reply": the customer asked a question or sent something and is waiting on Chris's written answer; also a new request Chris has not answered yet.
 - "schedule": a site visit (to look at the job and price it) is being arranged but no time is settled. Never for a customer who has accepted a price: the day they set is the work itself.
-- "schedule_job": the job is agreed (price accepted, signed, or deposit paid) and the work or pour date needs setting or confirming, or is set and still ahead. When the day is set, next_step says so ("Work starts Tue Nov 3 around 8am.") and never calls it a visit. If the customer already agreed to that day, do not tell Chris to confirm it.
+- "schedule_job": the job is agreed (price accepted, signed, or deposit paid) and the work or pour date needs setting or confirming, or is set and still ahead. When the day is set, next_step says so ("Work starts Tue Nov 3 around 8am.") and never calls it a visit.
 - "estimate": Chris has what he needs (visited, or has photos/plans) and owes a price or a revised price.
 - "visit_booked": Chris and the customer agreed a specific day AND clock time for him to come look at the job (a site visit or walk-through), and it has not happened yet. A pour, a work day or a start date is not a visit. "I'll try to stop by Friday" or "aiming for tomorrow afternoon" with no agreed time is "schedule", not booked.
-- "collect_payment": the work is finished or invoiced and Chris is still owed money (final payment, balance, an invoice not yet paid). Chris's terms are a 50% deposit and the balance on completion. When the QuickBooks invoices line shows an unpaid deposit, use this even if the work day is set, and name both. Never call the price itself a deposit, and never ask for a deposit no message or invoice mentions.
+- "collect_payment": the work is finished or invoiced and Chris is still owed money (final payment, balance, an invoice not yet paid). Chris's terms are a 50% deposit and the balance on completion.
 - "waiting": Chris is waiting on the customer: photos, dimensions, drawings, an address, or their decision on a quote.
 - "closed": nothing left to do: Chris declined the job, the customer said no or went elsewhere, or the job is finished AND paid in full.
 
@@ -219,7 +219,7 @@ Rules that are easy to get wrong:
 - "lost" only when someone said no: Chris declined, or the customer said they hired someone else, cancelled, or do not want the work. A customer postponing ("next spring") is "waiting". A visit Chris missed, or a question he never answered, is his move, not lost.
 - "signed"/"booked" only when the customer accepted a price, signed, paid a deposit, or a work date is set.
 
-- When the last message is Chris's and it answers the customer (a price, an answer to their question, a question back to them), the action is "waiting", even if an older customer message asked something. The exception is a day both have agreed ("See you then"): that is "visit_booked" for a look at the job, or "schedule_job" for the work, not "waiting". Use "reply" or "estimate" only when the customer wrote after Chris, or Chris's last message promised something he has not sent yet ("I'll send the numbers tomorrow").
+- When the last message is Chris's and it answers the customer (a price, an answer to their question, a question back to them), the action is "waiting", even if an older customer message asked something. Use "reply" or "estimate" only when the customer wrote after Chris, or Chris's last message promised something he has not sent yet ("I'll send the numbers tomorrow").
 
 - Money: write "paid in full" only when the QuickBooks totals line says "Paid in full." When it says "Final invoice paid.", write that instead. One payment is usually the 50% deposit, with the work still ahead. A payment alone never shows the work is finished; only words in the messages or an invoice marked "(project complete)" do. When the newest invoice is marked "(deposit)", that work is still ahead. Never tell Chris to collect an invoice that shows $0 owed. Never work out an amount owed yourself: the price is before tax and payments include it, so subtracting them is wrong. Use only a "still owed" amount as written.
 
@@ -366,11 +366,14 @@ export function enforceWorkDay(
   parsed: Omit<LeadNext, "based_on" | "at" | "model">,
   lead: Pick<LeadRow, "stage">
 ): Omit<LeadNext, "based_on" | "at" | "model"> {
-  if (parsed.action !== "schedule" && parsed.action !== "visit_booked") return parsed;
   if (parsed.suggest_stage !== "booked" && parsed.suggest_stage !== "signed") return parsed;
+  // "See you then" is Chris's last word, so a set work day has read as waiting on the customer.
+  if (parsed.action === "waiting" && /^work (day|starts)\b/i.test(parsed.next_step)) return { ...parsed, action: "schedule_job" };
+  if (parsed.action !== "schedule" && parsed.action !== "visit_booked") return parsed;
   // A ballpark sent before a visit leaves the lead at "contacted", and the model
   // has called such visits "booked" too, so a price on record is not enough.
-  if (lead.stage === "new" || lead.stage === "contacted") return parsed;
+  // It is a visit, and a visit is not a booked job.
+  if (lead.stage === "new" || lead.stage === "contacted") return { ...parsed, suggest_stage: null };
   return { ...parsed, action: "schedule_job", visit_at: null, next_step: clip(parsed.next_step.replace(/\b(?:site )?visit\b/i, (w) => (/^[SV]/.test(w) ? "Work day" : "work day"))) };
 }
 
@@ -416,7 +419,7 @@ export async function readNext(
       console.error("lead-next unusable answer:", String(raw).slice(0, 400));
       return FAILED;
     }
-    return { ...parsed, based_on: { id: newest?.id ?? null, at: newest?.at ?? null, request: requestPrint(lead.message), money: moneyPrint(lead.raw) }, at: now.toISOString(), model: OPENROUTER_MODEL };
+    return { ...parsed, next_step: clip(parsed.next_step), based_on: { id: newest?.id ?? null, at: newest?.at ?? null, request: requestPrint(lead.message), money: moneyPrint(lead.raw) }, at: now.toISOString(), model: OPENROUTER_MODEL };
   } catch (err) {
     console.error("lead-next threw:", err);
     return FAILED;
