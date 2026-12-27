@@ -20,7 +20,7 @@ const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-haiku
 export type QuotedEstimate = {
   low: number;
   high: number | null;
-  /** Separate pieces of work priced one by one; low is then their total. */
+  /** The price of each separate piece of work, when he priced more than one; low is the total. */
   parts?: number[];
   /** Short label for the CRM, e.g. "$8,000-$12,000, back patio". */
   summary: string;
@@ -142,19 +142,19 @@ export function ownWords(body: string): string {
   return out.join("\n").trim().slice(0, 4000);
 }
 
-const SYSTEM = `You read one message a concrete contractor (Chris, Portal Concrete in Seattle) sent a customer, and report the price he quoted in it, if any.
+const SYSTEM = `You read one message a concrete contractor (Chris, Portal Concrete in Seattle) sent a customer, and list every price he gives for the customer's job.
 
 Reply with JSON only:
-{"quoted": true|false, "parts": [number]|null, "low": number|null, "high": number|null, "summary": string|null, "quote": string|null}
+{"prices": [{"amount": number, "to": number|null, "kind": "work"|"choice"|"extra"|"total"}], "quote": string|null}
 
 Rules:
-- A quote is a dollar figure Chris gives for the customer's job: a bid, an estimate, a ballpark, a range, or options with prices. "$15K" is 15000.
-- Separate pieces of work, each with its own price ("first scope", "second scope", a numbered breakdown, a patio and a driveway, "footing $2,200, mounting $1,400"): parts lists every one of those prices, high is null, and low is the total only if he wrote a total, else null. The customer could have all of them done, so they add up, even if he calls them options. Leave out an optional extra ("would be an additional $1,000").
-- A choice, where picking one means not picking the other ("Option 1 / Option 2", repair or replace, a plain or a fancier finish, a smaller or larger version of the same job): parts is null, low is the cheapest choice, high the most expensive.
-- A single figure: low is that number, high is null. A range: low and high. "$20,000+" or "over $20K": low 20000, high null.
-- summary: under 60 characters, the price as written plus what it is for if he says ("$8,000-$12,000, back patio"; "Option 1 $13,100 / Option 2 $9,800"). Use a plain hyphen for ranges.
-- quote: Chris's sentence that contains the price, copied exactly, under 160 characters.
-- Not a quote: a deposit amount alone, a payment receipt, a fee someone else charges (the city, an engineer), a price for something other than this customer's job, or a message with no dollar figure. Then {"quoted": false}.
+- A price is a dollar figure Chris gives for this customer's job: a bid, an estimate, a ballpark, or a fee he charges (his own fee to handle a city permit counts). "$15K" is 15000. For a range ("$8,000-$12,000"), amount is the low end and to is the high end; otherwise to is null. "$20,000+" is amount 20000, to null.
+- kind "work": the job, or one separate piece of it with its own price ("first scope", "second scope", a numbered breakdown, a patio and a driveway, a footing and mounting). The customer could have all the pieces done, so they stay "work" even if he calls them options.
+- kind "choice": one of several versions of the same job, where picking one means not picking the others: "Option 1" and "Option 2", repair or replace, a plain or a fancier finish, part of the job or all of it ("if we only do the lower stairs", "if we did both sections, the total would be"). When an option has its own total, list only that total.
+- kind "extra": something optional on top of the job: "an additional $1,000", "another $2,500 for a finished look", an upgrade, or a permit fee offered beside a construction price.
+- kind "total": a total he wrote for all the pieces of work together.
+- Leave out: a deposit, a payment or receipt, a price per unit when he also gives the job's price, a fee someone else charges (the city, an engineer), and a price for something other than this customer's job. If nothing is left, prices is [].
+- quote: Chris's sentence that contains the main price, copied exactly, under 160 characters.
 - Never invent a number that is not in the message.`;
 
 /** The model call failed (timeout, HTTP error, unreadable answer): unknown, not "no quote". */
@@ -175,7 +175,7 @@ export async function extractQuote(
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: OPENROUTER_MODEL,
-        max_tokens: 200,
+        max_tokens: 500,
         temperature: 0,
         messages: [
           { role: "system", content: SYSTEM },
@@ -196,7 +196,7 @@ export async function extractQuote(
     const answer = JSON.parse(match[0]) as Record<string, unknown>;
     // The model saw a quote but its figure is not in the message: unread, not
     // "no quote", so an older price is not shown in its place.
-    return parseQuote(answer, text) ?? (answer.quoted === true ? FAILED : null);
+    return parseQuote(answer, text) ?? (Array.isArray(answer.prices) && answer.prices.some((x) => (x as { kind?: unknown } | null)?.kind !== "extra") ? FAILED : null);
   } catch (err) {
     console.error("quote-extract threw:", err);
     return FAILED;
@@ -233,56 +233,59 @@ export function amountsIn(text: string): Set<number> {
   return out;
 }
 
-/**
- * Validate the model's answer. Both figures must actually be written in the
- * message, so a made-up number is dropped rather than shown to Chris as his
- * own quote.
- */
 const squash = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 /** The sentence the model says it copied is really in the message. */
 const inText = (quote: string, text: string): boolean => Boolean(quote) && squash(text).includes(squash(quote));
 
-/** True when `total` is the sum of two to four different amounts written in the message. */
-export function isSumOf(total: number, written: Set<number>): boolean {
-  const parts = [...written].filter((n) => n >= 50 && n < total).sort((a, b) => b - a).slice(0, 12);
-  const walk = (i: number, left: number, used: number): boolean => {
-    if (left === 0) return used >= 2;
-    if (used === 4 || i >= parts.length) return false;
-    return (parts[i] <= left && walk(i + 1, left - parts[i], used + 1)) || walk(i + 1, left, used);
-  };
-  return walk(0, total, 0);
-}
+type Price = { amount: number; to: number | null; kind: string };
 
+/**
+ * One price for the lead from the prices the model listed. The model only says
+ * what each one is; the adding up happens here. Null when there is no price, or
+ * when any figure is not written in the message.
+ */
 export function parseQuote(p: Record<string, unknown>, text: string): Omit<QuotedEstimate, "source" | "at" | "message_id"> | null {
-  if (p.quoted !== true) return null;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 10_000_000 ? Math.round(v) : null);
   const written = amountsIn(text);
-  const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-  let low = num(p.low);
-  const parts = Array.isArray(p.parts) ? p.parts.map(num) : [];
-  if (parts.length >= 2) {
-    // Added up here, not by the model. A total Chris wrote himself wins, since
-    // it may carry a discount.
-    if (!parts.every((n): n is number => n != null && written.has(n))) return null;
-    const sum = parts.reduce((s, n) => s + n, 0);
-    const total = low != null && low > Math.max(...parts) && written.has(low) ? low : sum;
-    return { low: total, high: null, parts, summary: `${money(total)} for ${parts.length} parts (${parts.map(money).join(" + ")})`, quote: "" };
+  const short = shortThousands(text);
+  const prices: Price[] = [];
+  for (const x of (Array.isArray(p.prices) ? p.prices : []) as Record<string, unknown>[]) {
+    let amount = num(x?.amount);
+    const to = num(x?.to);
+    if (amount == null) return null;
+    // "$45 and $60,000" read as 45 means 45,000.
+    if (amount < 1000 && to != null && to >= 1000 && short.includes(amount * 1000)) amount *= 1000;
+    if (!written.has(amount)) return null;
+    prices.push({ amount, to: to != null && to > amount && written.has(to) ? to : null, kind: String(x.kind) });
   }
-  if (low == null) return null;
-  // "$45 and $60,000" read as 45 means 45,000.
-  const top = num(p.high);
-  if (low < 1000 && top != null && top >= 1000 && shortThousands(text).includes(low * 1000)) low *= 1000;
-  // Line items the model added up ("footing $2,200" + "mounting $1,400" = 3600,
-  // Dan Bertolet, 2026-11-01) count when every part is written in the message.
-  if (!written.has(low) && !isSumOf(low, written)) return null;
-  const rawHigh = num(p.high);
-  const high = rawHigh != null && rawHigh > low && written.has(rawHigh) ? rawHigh : null;
-  const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "");
+  const of = (kind: string) => prices.filter((x) => x.kind === kind);
+  const sum = (ns: number[]) => ns.reduce((s, n) => s + n, 0);
+  const work = of("work");
+  const total = of("total").at(-1);
+  // Choices are alternatives, so they show as cheapest to dearest.
+  const choices = [...of("choice"), ...(of("choice").length === 1 ? [...work, ...of("total")] : [])];
+  let low: number, high: number | null;
+  let parts: number[] | undefined;
+  if (choices.length) {
+    low = Math.min(...choices.map((x) => x.amount));
+    high = Math.max(...choices.map((x) => x.to ?? x.amount));
+  } else if (total || work.length) {
+    // A total Chris wrote wins over ours, since it may carry a discount.
+    low = total?.amount ?? sum(work.map((x) => x.amount));
+    high = total ? total.to : sum(work.map((x) => x.to ?? x.amount));
+    if (work.length > 1 && work.every((x) => x.to == null)) parts = work.map((x) => x.amount);
+  } else return null;
+  if (high != null && high <= low) high = null;
+  const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+  const quote = typeof p.quote === "string" ? p.quote.trim().slice(0, 200) : "";
+  const label = high != null ? `${money(low)}-${money(high)}` : money(low);
   return {
     low,
     high,
-    summary: high != null ? `${money(low)}-${money(high)}` : money(low),
-    quote: inText(str(p.quote, 200), text) ? str(p.quote, 200) : "",
+    ...(parts ? { parts } : {}),
+    summary: parts ? `${label} for ${parts.length} parts (${parts.map(money).join(" + ")})` : label,
+    // One part's sentence would not explain a total.
+    quote: !parts && inText(quote, text) ? quote : "",
   };
 }
 

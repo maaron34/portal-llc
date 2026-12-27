@@ -8,7 +8,8 @@
  * Re-reads the lead every time and keys the result to the message it came
  * from, so a re-run is harmless. A lead whose messages carry no price keeps
  * whatever quote it already had: an older quote stays until a newer one
- * replaces it. reread: true reads the same message again, after a fix here.
+ * replaces it. reread: true saves what the reader finds now, whatever is on file (for use
+ * after a fix to the reader).
  *
  * Internal-only, like notify-lead: the caller presents the Supabase secret in
  * x-internal-auth. A background function, so the caller gets 202 at once and
@@ -49,19 +50,18 @@ export default async (request: Request): Promise<Response> => {
   if (!found) return reply({ ok: true, quoted: false }, 200);
 
   const cur = lead.raw?.quoted_estimate as { message_id?: string; at?: string } | undefined;
-  const again = reread && cur?.message_id === found.message_id;
-  if (!again && cur?.message_id === found.message_id) return reply({ ok: true, quoted: true, unchanged: true }, 200);
+  if (!reread && cur?.message_id === found.message_id) return reply({ ok: true, quoted: true, unchanged: true }, 200);
   // A quote with no readable date only fills an empty box.
-  if (!again && !found.at && cur) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
+  if (!reread && !found.at && cur) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
   // Never let an older message replace a newer quote already on file.
-  if (cur?.at && found.at && when(cur.at) > when(found.at)) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
+  if (!reread && cur?.at && found.at && when(cur.at) > when(found.at)) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
 
   // Re-check just before the write: another run for this lead may have saved
   // a newer quote while the model was answering.
   const fresh = await readLead(secret, lead.id);
-  const now = fresh?.raw?.quoted_estimate as { at?: string; message_id?: string } | undefined;
-  if (now && !found.at && !(again && now.message_id === found.message_id)) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
-  if (now?.at && found.at && when(now.at) > when(found.at)) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
+  const now = fresh?.raw?.quoted_estimate as { at?: string } | undefined;
+  if (!reread && now && !found.at) return reply({ ok: true, quoted: true, kept_dated: true }, 200);
+  if (!reread && now?.at && found.at && when(now.at) > when(found.at)) return reply({ ok: true, quoted: true, kept_newer: true }, 200);
   const saved = await mergeRaw(secret, lead.id, { quoted_estimate: found });
   return reply({ ok: saved, quoted: true, summary: found.summary }, saved ? 200 : 502);
 };
