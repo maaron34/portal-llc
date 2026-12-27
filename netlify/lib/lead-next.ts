@@ -279,6 +279,20 @@ function quoted(evidence: unknown, text: string, needsTime: boolean): string | n
   return (needsTime ? parts.find((x) => CLOCK.test(x)) : parts[0])?.slice(0, 160) ?? null;
 }
 
+/** True when the step gives a clock time and nobody in the thread wrote that hour. */
+export function unsaidTime(step: string, text: string): boolean {
+  const hours = [...step.matchAll(/\b(\d{1,2})(?::\d{2})?\s*(?:am|pm)\b/gi)].map((m) => m[1]);
+  if (!hours.length) return false;
+  // Messages and the request only, without our own time stamps or a reply header's.
+  const said = text
+    .split("\n")
+    .filter((l) => /^\[|^Request from/.test(l))
+    .map((l) => l.replace(/^\[[^\]]*\]/, "").replace(/\bOn [A-Z][a-z]{2,8},? [^<>]{0,40}?\d{1,2}:\d{2}\s*[AP]M/g, ""))
+    .join("\n");
+  if (new RegExp(`\\b${HOUR_WORD}\\b\\s*(thirty|fifteen|forty-five|o'?clock|am\\b|pm\\b|in the)|\\b(at|around|by)\\s+${HOUR_WORD}\\b|\\bnoon\\b`, "i").test(said)) return false;
+  return !hours.some((h) => new RegExp(`\\b${h}(:\\d{2}|\\d{2}\\b)?\\s*(am|pm|a\\.m|p\\.m|o'?clock|-|\u2013|to\\b|or\\b)|\\b(at|around|by|after|before|until|til)\\s+${h}\\b|\\b${h}:?[0-5]\\d\\b`, "i").test(said));
+}
+
 /** Validate the model's answer against the thread it read. Null when unusable. */
 export function parseNext(p: Record<string, unknown>, text: string, now = new Date()): Omit<LeadNext, "based_on" | "at" | "model"> | null {
   const action = ACTIONS.find((a) => a === p.action);
@@ -322,10 +336,9 @@ export function parseNext(p: Record<string, unknown>, text: string, now = new Da
   // "Booked" without a date it can show is only a visit being arranged.
   const finalAction: NextAction = action === "visit_booked" && !visit ? "schedule" : action;
   const stage = STAGE_HINTS.find((s) => s === p.suggest_stage) ?? null;
-  // No message names any clock time, so one on the card is made up: a card said
+  // A visit time on the card that no message names is made up: a card said
   // "Sat at 10am" when nobody had set a day.
-  const said = text.split("\n").filter((l) => /^\[|^Request from/.test(l)).map((l) => l.replace(/^\[[^\]]*\]/, "")).join("\n");
-  if (finalAction === "schedule" && CLOCK.test(step) && !CLOCK.test(said)) step = "No visit time is set. Agree on a day and time.";
+  if (finalAction === "schedule" && unsaidTime(step, text)) step = "No visit time is set. Agree on a day and time.";
   return { action: finalAction, next_step: clip(fixWeekdayDates(step, now)), visit_at: visit, evidence: ev, suggest_stage: stage };
 }
 

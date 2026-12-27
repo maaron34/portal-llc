@@ -76,6 +76,9 @@ describe("an accepted job's day is work, not a visit (2026-12-26)", () => {
     const inv = (balance: number, kind: string) => ({ stage: "quoted", raw: { invoices: [{ number: "1", date: "2026-12-26", total: 1000, balance, kind }] } });
     expect(enforceMoney(set, inv(1000, "deposit"))).toMatchObject({ action: "collect_payment", next_step: "$1,000 deposit not paid yet. Work starts Mon Dec 28 around 8:30am." });
     expect(enforceMoney(set, inv(0, "deposit"))).toBe(set);
+    expect(enforceMoney(set, inv(0.01, "deposit"))).toBe(set);
+    const off = inv(1000, "deposit");
+    expect(enforceMoney(set, { ...off, raw: { ...off.raw, written_off: { invoices: ["1"] } } }).action).toBe("schedule_job");
   });
 });
 
@@ -98,9 +101,9 @@ describe("a visit time nobody wrote", () => {
   const now = new Date("2026-10-30T22:00:00Z");
   const read = (line: string) => parseNext({ action: "visit_booked", next_step: "Visit the walkway on Sat Oct 31 at 10am.", visit_at: "2026-10-31T10:00", evidence: null, suggest_stage: null }, `Today: Fri, Oct 30, 2026, 3:00 PM\n\n[Thu, Oct 1, 2026, 10:35 AM] Customer (email): ${line}`, now)?.next_step;
   it("never reaches the card", () => {
-    expect(read("Here is my address. Thanks")).toBe("No visit time is set. Agree on a day and time.");
+    for (const line of ["Here is my address. Thanks", "Address below. On Wed, Sep 30, 2026 at 10:18 PM Chris wrote:", "I am free after 4pm"]) expect(read(line), line).toBe("No visit time is set. Agree on a day and time.");
   });
   it("is left alone when a message names a time", () => {
-    expect(read("Saturday at 10am works")).toBe("Visit the walkway on Sat Oct 31 at 10am.");
+    for (const line of ["Saturday at 10am works", "Saturday at 10 works", "around ten is good", "10:30 or later", "between 10-2"]) expect(read(line), line).toBe("Visit the walkway on Sat Oct 31 at 10am.");
   });
 });
