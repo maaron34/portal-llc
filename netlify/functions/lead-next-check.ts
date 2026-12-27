@@ -1,6 +1,6 @@
 /**
  * POST /.netlify/functions/lead-next-check - the card lead-next WOULD write for
- * one lead, without saving it. Passcode-gated (Bearer OPS_PASSCODE). Body:
+ * one lead (and the model's own answer), without saving it. Passcode-gated (Bearer OPS_PASSCODE). Body:
  * { lead_id, as_of? }; as_of (ISO time) replays the messages as they stood
  * then; the stage, price, and QuickBooks figures are always today's. Exists because the OpenRouter key lives only in Netlify, so the card
  * reader cannot be run from a laptop.
@@ -21,6 +21,7 @@ export default async (request: Request): Promise<Response> => {
   const now = body.as_of ? new Date(body.as_of) : new Date();
   if (!Number.isFinite(now.getTime())) return json({ error: "as_of must be an ISO time" }, 400);
   const correspondence = (lead.correspondence ?? []).filter((e) => !(new Date(e.at).getTime() > now.getTime()));
-  const next = await readNext({ ...lead, correspondence }, { now });
-  return next === FAILED ? json({ error: "model call failed" }, 502) : json({ next }, 200);
+  let said = "";
+  const next = await readNext({ ...lead, correspondence }, { now, onRaw: (answer) => (said = answer) });
+  return next === FAILED ? json({ error: "model call failed", said }, 502) : json({ next, said }, 200);
 };

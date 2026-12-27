@@ -201,7 +201,7 @@ action, exactly one:
 - "call_back": the customer asked Chris to call them (voicemail or message says call me back, give me a call) and he has not called since.
 - "reply": the customer asked a question or sent something and is waiting on Chris's written answer; also a new request Chris has not answered yet.
 - "schedule": a site visit (to look at the job and price it) is being arranged but no time is settled. Never for a customer who has accepted a price: the day they set is the work itself.
-- "schedule_job": the job is agreed (price accepted, signed, or deposit paid) and the work or pour date needs setting or confirming, or is set and still ahead. When the day is set, next_step says so ("Work starts Tue Nov 3 around 8am.") and never calls it a visit; ask Chris to confirm it only when the customer has not agreed to the day.
+- "schedule_job": the job is agreed (price accepted, signed, or deposit paid) and the work or pour date needs setting or confirming, or is set and still ahead. When the day is set, next_step says so ("Work starts Tue Nov 3 around 8am.") and never calls it a visit. If the customer already agreed to that day, do not tell Chris to confirm it.
 - "estimate": Chris has what he needs (visited, or has photos/plans) and owes a price or a revised price.
 - "visit_booked": Chris and the customer agreed a specific day AND clock time for him to come look at the job (a site visit or walk-through), and it has not happened yet. A pour, a work day or a start date is not a visit. "I'll try to stop by Friday" or "aiming for tomorrow afternoon" with no agreed time is "schedule", not booked.
 - "collect_payment": the work is finished or invoiced and Chris is still owed money (final payment, balance, an invoice not yet paid). Chris's terms are a 50% deposit and the balance on completion. When the QuickBooks invoices line shows an unpaid deposit, use this even if the work day is set, and name both. Never call the price itself a deposit, and never ask for a deposit no message or invoice mentions.
@@ -362,7 +362,7 @@ export function enforceWorkDay(
 
 export async function readNext(
   lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw" | "correspondence">,
-  opts: { timeoutMs?: number; now?: Date } = {}
+  opts: { timeoutMs?: number; now?: Date; onRaw?: (answer: string) => void } = {}
 ): Promise<LeadNext | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return FAILED;
@@ -393,6 +393,7 @@ export async function readNext(
     }
     const data = await res.json();
     const raw = data?.choices?.[0]?.message?.content;
+    if (typeof raw === "string") opts.onRaw?.(raw);
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
     const parsed = read ? enforceMoney(enforceWorkDay(enforceWaiting(read, entries, lead.name), lead), lead, now) : null;
