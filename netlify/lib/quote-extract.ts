@@ -319,13 +319,15 @@ export function piecesOnly(p: Record<string, unknown>): number[] | undefined {
 
 /**
  * Chris answering a question about one piece of a bid, not sending a new one: the
- * newer message has fewer pieces than the bid, repeats at least one of its prices,
- * and comes to less. A total, a choice or a full new breakdown still replaces the bid.
+ * newer message has fewer pieces than the bid and every price in it is one of the
+ * bid's. Any new price, a total, a choice, or a message that says the bid changed
+ * replaces the bid: a smaller job must never show its old, larger price.
  */
-export function repeatsPartOf(pieces: number[] | undefined, bid: { low: number; parts?: number[] }): boolean {
-  if (!pieces || !bid.parts || pieces.length >= bid.parts.length) return false;
-  return pieces.some((n) => bid.parts!.includes(n)) && pieces.reduce((s, n) => s + n, 0) < bid.low;
+export function repeatsPartOf(pieces: number[] | undefined, bid: { parts?: number[] }, words: string): boolean {
+  if (!pieces || !bid.parts || pieces.length >= bid.parts.length || CHANGED.test(words)) return false;
+  return pieces.every((n) => bid.parts!.includes(n));
 }
+const CHANGED = /\b(revis(ed?|ion|ing)|updated?|new (bid|price|quote|estimate|total)|remov(e|ed|ing) the|without the|leav(e|ing) out|skip(ping)?|instead|only (do|doing)|just (do|doing))\b/i;
 
 /** A message time as a number: emails carry a "-06:00" offset and texts a "Z", so the strings do not sort. No date sorts last. */
 export const when = (at: string | undefined): number => Date.parse(at || "") || 0;
@@ -376,7 +378,7 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
       if (q.pieces && candidates.slice(i + 1).some((o) => q.pieces!.some((n) => amountsIn(o.words).has(n)))) {
         const bid = await standing(i + 1);
         if (bid === FAILED) return FAILED;
-        if (bid && repeatsPartOf(q.pieces, bid)) return bid;
+        if (bid && repeatsPartOf(q.pieces, bid, candidates[i].words)) return bid;
       }
       return saved(candidates[i], q);
     }

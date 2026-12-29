@@ -99,8 +99,14 @@ describe("a later message about one piece of the bid", () => {
     expect(q).toMatchObject({ low: 59250, message_id: "m0", at: BID.at });
     expect(q).not.toHaveProperty("pieces");
   });
-  it("keeps it when a new fee is named beside that price, however the fee is read", async () => {
-    for (const kind of ["extra", "work"]) expect(await read(BID, later("The permit is $1,800. The $6,900 covers the curb.", [price(kind, 1800), price("work", 6900)]))).toMatchObject({ low: 59250 });
+  it("keeps it when a separate fee is named beside that price", async () => {
+    expect(await read(BID, later("The permit is $1,800. The $6,900 covers the curb.", [price("extra", 1800), price("work", 6900)]))).toMatchObject({ low: 59250 });
+  });
+  it("takes a smaller revised job, and does not go back from it", async () => {
+    const smaller = later("Revised bid: remove the patio. Driveway $12,350 and walkway $5,000.", [price("work", 12350), price("work", 5000)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, smaller)).toMatchObject({ low: 17350 });
+    expect(await read(BID, smaller, later("The $12,350 includes demo.", [price("work", 12350)]))).toMatchObject({ low: 17350 });
+    expect(await read(BID, later("Without the patio: driveway $12,350, walkway $6,900.", [price("work", 12350), price("work", 6900)]))).toMatchObject({ low: 19250 });
   });
   it("takes a new breakdown, a new total, or a price the bid never had", async () => {
     expect(await read(BID, later("Patio $40,000, driveway $12,350, walkway $5,000.", [price("work", 40000), price("work", 12350), price("work", 5000)]))).toMatchObject({ low: 57350, message_id: "m1" });
