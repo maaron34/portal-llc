@@ -362,24 +362,25 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
     delete quote.pieces;
     return quote;
   };
-  for (const [i, c] of candidates.slice(0, MAX_MESSAGES).entries()) {
-    const { words } = c;
-    const q = await extractQuote(words, opts);
-    // A message that could not be read stops the scan: an older price must not
-    // stand in for a newer one nobody has read yet.
-    if (q === FAILED) return FAILED;
-    if (!q) continue;
-    // Look back for the full bid only when an older message has one of these figures.
-    const older = candidates.slice(i + 1);
-    if (!q.pieces || !older.some((o) => q.pieces!.some((n) => amountsIn(o.words).has(n)))) return saved(c, q);
-    for (const o of older.slice(0, MAX_MESSAGES)) {
-      const bid = await extractQuote(o.words, opts);
-      if (bid === FAILED) return FAILED;
-      if (bid && repeatsPartOf(q.pieces, bid)) return saved(o, bid);
-      // A new total or a choice came in between, so an older bid no longer stands.
-      if (bid && !bid.pieces) break;
+  // The price that stands as of candidates[from]: its own, or the full bid it repeats
+  // a piece of. That bid is itself the one standing at the time, so a bid Chris has
+  // since revised is never brought back.
+  const standing = async (from: number): Promise<QuotedEstimate | null | typeof FAILED> => {
+    for (let i = from; i < Math.min(candidates.length, from + MAX_MESSAGES); i++) {
+      const q = await extractQuote(candidates[i].words, opts);
+      // A message that could not be read stops the scan: an older price must not
+      // stand in for a newer one nobody has read yet.
+      if (q === FAILED) return FAILED;
+      if (!q) continue;
+      // Look back only when an older message has one of these figures in it.
+      if (q.pieces && candidates.slice(i + 1).some((o) => q.pieces!.some((n) => amountsIn(o.words).has(n)))) {
+        const bid = await standing(i + 1);
+        if (bid === FAILED) return FAILED;
+        if (bid && repeatsPartOf(q.pieces, bid)) return bid;
+      }
+      return saved(candidates[i], q);
     }
-    return saved(c, q);
-  }
-  return null;
+    return null;
+  };
+  return standing(0);
 }

@@ -111,6 +111,15 @@ describe("a later message about one piece of the bid", () => {
     const total = later("I can do all of it for $50,000.", [price("total", 50000)], "2026-06-02T10:00:00Z");
     expect(await read(BID, total, later("The $6,900 covers the curb.", [price("work", 6900)]))).not.toMatchObject({ low: 59250 });
   });
+  it("does not bring back a breakdown Chris has revised", async () => {
+    const revised = later("Revised: patio $38,000, driveway $11,000, walkway $5,000.", [price("work", 38000), price("work", 11000), price("work", 5000)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, revised, later("I can still do the walkway for $6,900.", [price("work", 6900)]))).toMatchObject({ low: 6900 });
+    expect(await read(BID, revised, later("The $5,000 covers the curb.", [price("work", 5000)]))).toMatchObject({ low: 54000, message_id: "m1" });
+  });
+  it("keeps the full bid through two follow-up answers", async () => {
+    const two = later("Driveway $12,350 and walkway $6,900 include demo.", [price("work", 12350), price("work", 6900)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, two, later("The $6,900 covers the curb.", [price("work", 6900)]))).toMatchObject({ low: 59250 });
+  });
   it("saves nothing when the older message cannot be read", async () => {
     expect(await read({ ...BID, prices: null }, later("The $6,900 covers the curb.", [price("work", 6900)]))).toBe(FAILED);
   });
