@@ -126,6 +126,10 @@ describe("a later message about one piece of the bid", () => {
     const two = later("Driveway $12,350 and walkway $6,900 include demo.", [price("work", 12350), price("work", 6900)], "2026-06-02T10:00:00Z");
     expect(await read(BID, two, later("The $6,900 covers the curb.", [price("work", 6900)]))).toMatchObject({ low: 59250 });
   });
+  it("finds the bid behind a run of ordinary messages", async () => {
+    const chat = Array.from({ length: 8 }, (_, i) => later(`Photo ${i} received, thanks.`, [], `2026-06-02T1${i}:00:00Z`));
+    expect(await read(BID, ...chat, later("The $6,900 for the walkway includes demo.", [price("work", 6900)]))).toMatchObject({ low: 59250 });
+  });
   it("saves nothing when the older message cannot be read", async () => {
     expect(await read({ ...BID, prices: null }, later("The $6,900 covers the curb.", [price("work", 6900)]))).toBe(FAILED);
   });

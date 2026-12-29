@@ -163,6 +163,8 @@ Rules:
 /** The model call failed (timeout, HTTP error, unreadable answer): unknown, not "no quote". */
 export const FAILED = "failed" as const;
 
+const HAS_FIGURE = /\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d\s?(dollars|bucks)\b/i;
+
 export async function extractQuote(
   text: string,
   opts: { timeoutMs?: number; onRaw?: (answer: string) => void } = {}
@@ -171,7 +173,7 @@ export async function extractQuote(
   // No dollar figure at all means no quote; skip the model call. A bare number is
   // a phone, an address or a time ("1030 or 1045" once read as a price range):
   // Chris has never written a price without a "$" or a "K".
-  if (!key || !/\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d\s?(dollars|bucks)\b/i.test(text)) return null;
+  if (!key || !HAS_FIGURE.test(text)) return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 8000);
   try {
@@ -368,7 +370,9 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
   // a piece of. That bid is itself the one standing at the time, so a bid Chris has
   // since revised is never brought back.
   const standing = async (from: number): Promise<QuotedEstimate | null | typeof FAILED> => {
-    for (let i = from; i < Math.min(candidates.length, from + MAX_MESSAGES); i++) {
+    // Looking back for a bid, messages with no figure in them do not count toward the limit.
+    for (let i = from, seen = 0; i < candidates.length && seen < MAX_MESSAGES; i++) {
+      if (from === 0 || HAS_FIGURE.test(candidates[i].words)) seen++;
       const q = await extractQuote(candidates[i].words, opts);
       // A message that could not be read stops the scan: an older price must not
       // stand in for a newer one nobody has read yet.
