@@ -159,3 +159,11 @@ describe("moneyLine", () => {
     expect(moneyLine({})).toBeNull();
   });
 });
+
+it("keeps a visit still ahead on a finished job, however long ago it was agreed", () => {
+  const raw = { customer: pay(4000, 4000), invoices: [{ ...inv("1", 4000, 0), kind: "final" }] };
+  const lead = { stage: "completed", raw, correspondence: [{ at: "2026-12-01T12:00:00Z", direction: "in" as const }] };
+  const visit = card({ action: "visit_booked", next_step: "Visit Wed Dec 23.", visit_at: "2026-12-23T20:00:00Z" });
+  expect(enforceMoney(visit, lead, new Date("2026-12-20T12:00:00Z")).action).toBe("visit_booked");
+  expect(enforceMoney(visit, lead, new Date("2026-12-26T12:00:00Z")).action).toBe("closed");
+});

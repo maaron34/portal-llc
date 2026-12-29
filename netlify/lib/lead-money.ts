@@ -146,7 +146,9 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; c
   // On a job Chris marked completed, an old thread has no next step left in it:
   // one card asked whether a start date from two months back had happened.
   // So does a job Chris billed as finished.
-  const settled = (done || m.work === "finished") && now.getTime() - lastAt > RECENT_MS;
+  // A visit still ahead is a next step, however long ago it was agreed.
+  const visitAhead = parsed.action === "visit_booked" && new Date(parsed.visit_at ?? NaN).getTime() > now.getTime();
+  const settled = !visitAhead && (done || m.work === "finished") && now.getTime() - lastAt > RECENT_MS;
   if (parsed.action !== "closed" && parsed.action !== "collect_payment" && !settled) return parsed;
 
   const to = (action: Parsed["action"], next_step: string): Parsed => ({ ...parsed, action, next_step, visit_at: null, evidence: null, suggest_stage: null });
