@@ -130,6 +130,15 @@ describe("a later message about one piece of the bid", () => {
     const smaller = later("Revised bid: remove the patio. Driveway $12,350 and walkway $5,000.", [price("work", 12350), price("work", 5000)]);
     expect(await read({ ...BID, prices: null }, smaller)).toMatchObject({ low: 17350 });
   });
+  it("reads a bounded number of messages", async () => {
+    const again = Array.from({ length: 10 }, (_, i) => later(`Note ${i}: the $6,900 covers the curb.`, [price("work", 6900)], `2026-06-02T1${i}:00:00Z`));
+    let calls = 0;
+    const read10 = read(BID, ...again);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (...a: Parameters<typeof fetch>) => (calls++, real(...a)));
+    await read10;
+    expect(calls).toBeLessThanOrEqual(7);
+  });
   it("finds the bid behind a run of ordinary messages", async () => {
     const chat = Array.from({ length: 8 }, (_, i) => later(`Photo ${i} received, thanks.`, [], `2026-06-02T1${i}:00:00Z`));
     expect(await read(BID, ...chat, later("The $6,900 for the walkway includes demo.", [price("work", 6900)]))).toMatchObject({ low: 59250 });

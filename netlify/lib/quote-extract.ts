@@ -369,10 +369,12 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
   // The price that stands as of candidates[from]: its own, or the full bid it repeats
   // a piece of. That bid is itself the one standing at the time, so a bid Chris has
   // since revised is never brought back.
+  // The whole look-back reads at most MAX_MESSAGES more; messages with no figure in
+  // them cost nothing and do not count.
+  let lookedBack = 0;
   const standing = async (from: number): Promise<QuotedEstimate | null | typeof FAILED> => {
-    // Looking back for a bid, messages with no figure in them do not count toward the limit.
-    for (let i = from, seen = 0; i < candidates.length && seen < MAX_MESSAGES; i++) {
-      if (from === 0 || HAS_FIGURE.test(candidates[i].words)) seen++;
+    for (let i = from; i < candidates.length && (from === 0 ? i < MAX_MESSAGES : lookedBack < MAX_MESSAGES); i++) {
+      if (from > 0 && HAS_FIGURE.test(candidates[i].words)) lookedBack++;
       const q = await extractQuote(candidates[i].words, opts);
       // A message that could not be read stops the scan: an older price must not
       // stand in for a newer one nobody has read yet.
