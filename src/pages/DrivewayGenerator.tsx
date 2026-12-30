@@ -5,23 +5,26 @@ import { attributionAnalytics, attributionPayload } from "../lib/attribution";
 import { submitLead } from "../lib/lead-capture";
 import { isUsPhone } from "../lib/lead-fields";
 import { PHOTO_MESSAGES, preparePhoto, type PreparedPhoto } from "../lib/driveway-photo";
+import { SAMPLES, type Sample } from "../lib/driveway-samples";
 import { JOB_TYPES, PRODUCT_NAME, isJobType, type JobType } from "../lib/driveway-shared";
 import "./driveway-generator.css";
 
 /**
- * The Concrete Generator: a homeowner adds a photo of their old concrete, says
+ * The Concrete Generator. The page opens on a before/after slider with five
+ * example jobs to pick from. Then a homeowner adds a photo of their old concrete, says
  * what it is, leaves a name and number, waits about a minute, and sees their own
  * photo with new plain gray concrete in a before/after slider.
  *
  * Not linked from anywhere and marked noindex. The page asks the server whether
- * the tool is switched on (DRIVEWAY_GENERATOR_ENABLED) before it shows anything.
+ * the tool is switched on (DRIVEWAY_GENERATOR_ENABLED) before it takes a photo;
+ * the examples are ready-made pictures, so they show either way and cost nothing.
  *
  * The lead is created through the same submit-lead call every other form uses,
  * marked with the product name so these leads can be compared with Free
  * estimate leads. The server side is netlify/lib/driveway-core.ts.
  */
 
-type View = "loading" | "off" | "photo" | "contact" | "working" | "result" | "failed" | "limit";
+type View = "loading" | "sample" | "off" | "photo" | "contact" | "working" | "result" | "failed" | "limit";
 type LimitReason = "phone" | "ip" | "cap";
 type Estimate = "idle" | "sending" | "sent" | "error";
 type Result = { before: string; after: string; width: number; height: number; jobType: string };
@@ -93,8 +96,13 @@ function Robot() {
   );
 }
 
-/** Before on the left, after on the right, one handle. Nudges itself once so people see it moves. */
-function BeforeAfter({ result, onStale }: { result: Result; onStale: () => void }) {
+type Pictures = { before: string; after: string; beforeAlt: string; afterAlt: string; width: number; height: number };
+
+/**
+ * Before on the left, after on the right, one handle. Nudges itself once so people see it moves.
+ * `sample` crops the picture to the shared 4:3 example frame, a little above center.
+ */
+function BeforeAfter({ pictures: p, sample, onStale }: { pictures: Pictures; sample?: boolean; onStale?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const range = useRef<HTMLInputElement>(null);
   const moved = useRef(false);
@@ -132,18 +140,17 @@ function BeforeAfter({ result, onStale }: { result: Result; onStale: () => void 
     };
   }, [nudge]);
 
-  const job = result.jobType.toLowerCase();
   return (
     <div
-      className="dg-ba"
+      className={sample ? "dg-ba dg-ba-sample" : "dg-ba"}
       ref={box}
-      style={{ aspectRatio: `${result.width} / ${result.height}`, ["--ratio" as string]: result.width / result.height }}
+      style={{ aspectRatio: `${p.width} / ${p.height}`, ["--ratio" as string]: p.width / p.height }}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") nudge();
       }}
     >
-      <img src={result.before} alt={`Before: your ${job} today`} onError={onStale} />
-      <img className="dg-top" src={result.after} alt={`After: your ${job} in new gray concrete`} onError={onStale} />
+      <img src={p.before} alt={p.beforeAlt} onError={onStale} />
+      <img className="dg-top" src={p.after} alt={p.afterAlt} onError={onStale} />
       <span className="dg-handle" />
       <span className="dg-tag dg-tag-b">BEFORE</span>
       <span className="dg-tag dg-tag-a">AFTER</span>
@@ -165,8 +172,62 @@ function BeforeAfter({ result, onStale }: { result: Result; onStale: () => void 
   );
 }
 
+/** The opening screen: one example in the slider and a row of five to pick from. */
+function Samples({ sample, onPick }: { sample: Sample; onPick: (s: Sample) => void }) {
+  // Pressed at once; the big picture follows when it has loaded, so it never flashes empty.
+  const [pressed, setPressed] = useState(sample);
+  const want = useRef<Sample | null>(sample);
+  useEffect(
+    () => () => {
+      want.current = null;
+    },
+    []
+  );
+
+  const choose = (s: Sample) => {
+    want.current = s;
+    setPressed(s);
+    let left = 2;
+    const done = () => {
+      // A later tap wins, and nothing changes once the visitor has left this screen.
+      if (--left === 0 && want.current === s) onPick(s);
+    };
+    for (const src of [s.before, s.after]) {
+      const img = new Image();
+      img.onload = done;
+      img.onerror = done;
+      img.src = src;
+    }
+  };
+
+  const job = sample.jobType.toLowerCase();
+  return (
+    <>
+      <h2>Your new {job}</h2>
+      <BeforeAfter
+        key={sample.jobType}
+        sample
+        pictures={{ ...sample, width: 4, height: 3, beforeAlt: `Before: ${sample.beforeAlt}`, afterAlt: `After, an AI concept: the same ${job} in new gray concrete` }}
+      />
+      <p className="dg-concept">The after pictures are AI concepts</p>
+      <div className="dg-strip" role="group" aria-label="Example jobs">
+        {SAMPLES.map((s) => (
+          <button key={s.jobType} type="button" aria-label={s.jobType} aria-pressed={s === pressed} onClick={() => choose(s)}>
+            <img src={s.thumb} alt="" width={240} height={180} />
+          </button>
+        ))}
+      </div>
+      <p>Drag across the picture to compare</p>
+    </>
+  );
+}
+
 export default function DrivewayGenerator() {
-  const [view, setView] = useState<View>("loading");
+  // A reload in the middle of a wait picks that wait back up; everyone else opens on the examples.
+  const [view, setView] = useState<View>(() => (loadSaved() ? "loading" : "sample"));
+  // null until the server has said whether the tool is switched on.
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [sample, setSample] = useState<Sample>(SAMPLES[0]);
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [reading, setReading] = useState(false);
   const [jobType, setJobType] = useState<JobType | "">("");
@@ -202,26 +263,25 @@ export default function DrivewayGenerator() {
   useEffect(() => {
     let live = true;
     (async () => {
-      let enabled = false;
+      // Read first: by the time the server answers, this visitor may have started a new picture.
+      const s = loadSaved();
+      let on = false;
       try {
         const res = await fetch(START, { method: "GET" });
-        enabled = res.ok && ((await res.json()) as { enabled?: boolean }).enabled === true;
+        on = res.ok && ((await res.json()) as { enabled?: boolean }).enabled === true;
       } catch {
-        enabled = false;
+        on = false;
       }
       if (!live) return;
-      if (!enabled) return setView("off");
-      const s = loadSaved();
-      if (s) {
-        saved.current = s;
-        setJobType(s.jobType);
-        setName(s.name);
-        setPhone(s.phone);
-        setPhotoOnFile(s.photoOnLead === true);
-        setView("working");
-      } else {
-        setView("photo");
-      }
+      setEnabled(on);
+      if (!s) return;
+      if (!on) return setView("off");
+      saved.current = s;
+      setJobType(s.jobType);
+      setName(s.name);
+      setPhone(s.phone);
+      setPhotoOnFile(s.photoOnLead === true);
+      setView("working");
     })();
     return () => {
       live = false;
@@ -459,8 +519,23 @@ export default function DrivewayGenerator() {
     setView("failed");
   };
 
-  const step = view === "photo" ? 1 : view === "contact" ? 2 : view === "working" ? 3 : view === "result" || view === "failed" || view === "limit" ? 4 : 0;
+  // The photo screen only opens once the server has said the tool is on.
+  const shown: View = view === "photo" && !enabled ? (enabled === null ? "loading" : "off") : view;
+  const step = shown === "photo" ? 1 : shown === "contact" ? 2 : shown === "working" ? 3 : shown === "result" || shown === "failed" || shown === "limit" ? 4 : 0;
   const jobWord = (result?.jobType || jobType || "concrete").toLowerCase();
+
+  const backToExamples = (
+    <button
+      className="dg-link"
+      type="button"
+      onClick={() => {
+        setError("");
+        setView("sample");
+      }}
+    >
+      See the example jobs
+    </button>
+  );
 
   const estimateBlock = (
     <>
@@ -486,7 +561,7 @@ export default function DrivewayGenerator() {
   return (
     <div className="dg">
       <div className="dg-page">
-        <section className={`dg-machine dg-v-${view}${view === "photo" && photo ? " dg-has-photo" : ""}${view === "working" ? " dg-working" : ""}`} aria-live="polite">
+        <section className={`dg-machine dg-v-${shown}${shown === "photo" && photo ? " dg-has-photo" : ""}${shown === "working" ? " dg-working" : ""}`} aria-live="polite">
           <h1 className="dg-name">
             {PRODUCT_NAME}
             <small>Upload a photo and see your project magically transformed!</small>
@@ -508,22 +583,35 @@ export default function DrivewayGenerator() {
             </div>
           )}
 
-          {view === "loading" && (
+          {shown === "loading" && (
             <div className="dg-screen">
               <p>Starting up</p>
             </div>
           )}
 
-          {view === "off" && (
+          {shown === "sample" && (
             <div className="dg-screen">
-              <h2>The generator is switched off right now</h2>
-              <a className="dg-btn" href="/contact#estimate-form">
+              <Samples sample={sample} onPick={setSample} />
+              <button className="dg-btn" type="button" onClick={() => setView("photo")}>
+                Try it with your own photo
+              </button>
+              <a className="dg-link" href="/contact#estimate-form">
                 Get a free estimate
               </a>
             </div>
           )}
 
-          {view === "photo" && (
+          {shown === "off" && (
+            <div className="dg-screen">
+              <h2>The generator is switched off right now</h2>
+              <a className="dg-btn" href="/contact#estimate-form">
+                Get a free estimate
+              </a>
+              {backToExamples}
+            </div>
+          )}
+
+          {shown === "photo" && (
             <div className="dg-screen">
               <h2>Show us the area you want redone</h2>
               <label className="dg-drop">
@@ -549,10 +637,11 @@ export default function DrivewayGenerator() {
               <button className="dg-btn" type="button" onClick={next} disabled={reading}>
                 Next
               </button>
+              {backToExamples}
             </div>
           )}
 
-          {view === "contact" && (
+          {shown === "contact" && (
             <div className="dg-screen">
               <h2>Who is this picture for?</h2>
               <form onSubmit={submit} noValidate>
@@ -579,7 +668,7 @@ export default function DrivewayGenerator() {
             </div>
           )}
 
-          {view === "working" && (
+          {shown === "working" && (
             <div className="dg-screen">
               <h2>Working on it</h2>
               <div className="dg-readout">{waitLine(seconds, jobWord)}</div>
@@ -590,10 +679,13 @@ export default function DrivewayGenerator() {
             </div>
           )}
 
-          {view === "result" && result && (
+          {shown === "result" && result && (
             <div className="dg-screen">
               <h2>Here is your {jobWord} idea</h2>
-              <BeforeAfter result={result} onStale={refreshLinks} />
+              <BeforeAfter
+                pictures={{ ...result, beforeAlt: `Before: your ${jobWord} today`, afterAlt: `After: your ${jobWord} in new gray concrete` }}
+                onStale={refreshLinks}
+              />
               <p>Drag across the picture to compare</p>
               {estimateBlock}
               <p className="dg-fine">An AI concept picture. We confirm the design, size, and finish with you before any work starts.</p>
@@ -603,7 +695,7 @@ export default function DrivewayGenerator() {
             </div>
           )}
 
-          {view === "failed" && (
+          {shown === "failed" && (
             <div className="dg-screen">
               <h2>We could not make your picture</h2>
               <p>{photoOnFile ? "We have your photo and can still give you a free estimate." : "We can still give you a free estimate."}</p>
@@ -614,7 +706,7 @@ export default function DrivewayGenerator() {
             </div>
           )}
 
-          {view === "limit" && (
+          {shown === "limit" && (
             <div className="dg-screen">
               <h2>{limit === "cap" ? "The generator is full for today" : "That is all the pictures for today"}</h2>
               <p>{photoOnFile ? "We have your photo and can still give you a free estimate." : "We can still give you a free estimate."}</p>

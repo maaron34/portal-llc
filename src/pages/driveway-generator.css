@@ -58,6 +58,13 @@
 .dg-ba .dg-tag-b{left:10px;background:rgba(26,26,26,.85)}
 .dg-ba .dg-tag-a{right:10px;background:var(--dg-green)}
 .dg-ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+.dg-ba-sample img{object-position:50% 35%}
+.dg-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.dg-strip button{padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--dg-machine);cursor:pointer;aspect-ratio:4/3;min-width:0}
+.dg-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.dg-strip button[aria-pressed="true"]{outline:3px solid var(--dg-green-light);outline-offset:1px}
+.dg .dg-strip button:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.dg-screen p.dg-concept{font-size:14px;color:#fff}
 .dg-fine{font-size:13px;border-top:1px solid var(--dg-line);padding-top:12px}
 .dg-steps{display:flex;gap:6px}
 .dg-steps span{flex:1;height:4px;border-radius:2px;background:var(--dg-line)}
@@ -83,7 +90,7 @@
   .dg-working .dg-lights{display:flex}
   .dg-drop{padding:14px;gap:6px}
   .dg-btn{padding:12px 16px}
-  .dg-has-photo .dg-robot,.dg-v-contact .dg-robot,.dg-v-result .dg-robot,.dg-has-photo .dg-name small,.dg-v-contact .dg-name small,.dg-v-result .dg-name small{display:none}
+  .dg-has-photo .dg-robot,.dg-v-contact .dg-robot,.dg-v-result .dg-robot,.dg-v-sample .dg-robot,.dg-has-photo .dg-name small,.dg-v-contact .dg-name small,.dg-v-result .dg-name small,.dg-v-sample .dg-name small{display:none}
   .dg-has-photo .dg-thumb{max-height:max(90px,calc(100svh - 446px))}
   .dg-ba{width:min(100%,max(220px,calc(max(220px,100svh - 372px) * var(--ratio,1))));margin:0 auto}
   .dg-fine{padding-top:8px}
