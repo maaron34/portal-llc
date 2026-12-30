@@ -4,6 +4,7 @@ import SEO from "../components/SEO";
 import { PAGE_SEO } from "../data/seo";
 import { BUSINESS } from "../data/content";
 import { SERVICES } from "../data/services";
+import { photoText } from "../data/photos";
 
 type FilterType = "all" | string;
 
@@ -32,7 +33,7 @@ export default function Projects() {
   const allProjects = SERVICES.flatMap((service) =>
     service.galleryImages.map((img, idx) => ({
       src: img,
-      alt: `${service.title} project ${idx + 1}`,
+      alt: photoText(img, `${service.title} project ${idx + 1}`),
       category: service.slug,
       categoryLabel: service.shortTitle,
     }))

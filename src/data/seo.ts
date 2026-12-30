@@ -1,5 +1,5 @@
 import { BUSINESS, SERVICE_AREAS, FAQS } from "./content";
-import { SERVICES } from "./services";
+import { COMPANY_SERVICE_CATALOG, type Service } from "./services";
 
 export interface PageSEO {
   title: string;
@@ -21,21 +21,27 @@ export const PAGE_SEO: Record<string, PageSEO> = {
     canonical: "https://buildwithportal.com/services/",
   },
   driveways: {
-    title: "Concrete Driveways Seattle | Installation & Replacement | Portal",
+    title: "Concrete Driveways Seattle | Replacement & Repair | Portal",
     description:
-      "New driveway installation, full replacements, extensions, and repairs for Seattle homes. From small single-car driveways to 5,000+ sq ft. Free estimates.",
+      "Concrete driveways in Seattle, including steep ones. New driveways, full replacement, extensions, and repair. 100+ five-star reviews. Free estimates.",
     canonical: "https://buildwithportal.com/services/driveways/",
   },
   patios: {
-    title: "Concrete Patios Seattle | Installation & Design | Portal",
+    title: "Concrete Patios Seattle | New, Repair & Resurfacing | Portal",
     description:
-      "Custom concrete patios for Seattle homes. Broom finish, exposed aggregate, and stamped options. New installations and replacements. Free estimates.",
+      "Concrete patios in Seattle: new patios, replacement, repair, and resurfacing. Broom finish, exposed aggregate, and stamped concrete. Free estimates.",
     canonical: "https://buildwithportal.com/services/patios/",
   },
-  "walkways-stairs": {
-    title: "Concrete Walkways & Stairs Seattle | Portal",
+  "concrete-steps": {
+    title: "Concrete Steps Seattle | Repair & Replacement | Portal",
     description:
-      "Concrete walkway and stair installation and replacement in Seattle. Front walks, garden paths, entry stairs, and stoops. Built to handle Seattle weather.",
+      "Concrete steps in Seattle, repaired or replaced. Front steps, stoops, and entry stairs, with before and after photos. 100+ five-star reviews. Free estimates.",
+    canonical: "https://buildwithportal.com/services/concrete-steps/",
+  },
+  "walkways-stairs": {
+    title: "Concrete Walkways Seattle | Front Walks & Garden Paths | Portal",
+    description:
+      "Concrete walkways in Seattle, built, replaced, and repaired. Front walks, garden paths, and side yards that hold up to Seattle's weather. Free estimates.",
     canonical: "https://buildwithportal.com/services/walkways-stairs/",
   },
   "retaining-walls": {
@@ -51,9 +57,9 @@ export const PAGE_SEO: Record<string, PageSEO> = {
     canonical: "https://buildwithportal.com/services/foundation-work/",
   },
   reconditioning: {
-    title: "Concrete Repair & Reconditioning Seattle | Portal",
+    title: "Concrete Repair Seattle | Cracks, Steps & Driveways | Portal",
     description:
-      "Concrete repair and reconditioning in Seattle. Crack repair, surface restoration, polymer-modified Ardex patching, broom finish overlay, color stain, and sealer. Free estimates.",
+      "Concrete repair in Seattle for cracks, steps, driveways, walkways, and trip hazards, plus resurfacing for worn concrete. 100+ five-star reviews. Free estimates.",
     canonical: "https://buildwithportal.com/services/reconditioning/",
   },
   "floor-leveling": {
@@ -149,12 +155,12 @@ export function generateLocalBusinessSchema() {
     hasOfferCatalog: {
       "@type": "OfferCatalog",
       name: "Residential Concrete Services",
-      itemListElement: SERVICES.map((s) => ({
+      itemListElement: COMPANY_SERVICE_CATALOG.map((s) => ({
         "@type": "Offer",
         itemOffered: {
           "@type": "Service",
-          name: s.title,
-          description: s.intro,
+          name: s.name,
+          description: s.description,
         },
       })),
     },
@@ -169,11 +175,11 @@ export function generateLocalBusinessSchema() {
   };
 }
 
-export function generateFAQSchema() {
+export function generateFAQSchema(faqs: readonly { question: string; answer: string }[] = FAQS) {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQS.map((faq) => ({
+    mainEntity: faqs.map((faq) => ({
       "@type": "Question",
       name: faq.question,
       acceptedAnswer: {
@@ -184,7 +190,7 @@ export function generateFAQSchema() {
   };
 }
 
-export function generateServiceSchema(service: (typeof SERVICES)[number]) {
+export function generateServiceSchema(service: Service) {
   return {
     "@context": "https://schema.org",
     "@type": "Service",

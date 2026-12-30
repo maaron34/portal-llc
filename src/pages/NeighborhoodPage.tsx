@@ -46,29 +46,14 @@ export default function NeighborhoodPage() {
     },
   };
 
-  // Page-specific FAQ schema scoped to the neighborhood Q's
-  const neighborhoodFaqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: neighborhood.faqs.map((faq) => ({
-      "@type": "Question",
-      name: faq.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: faq.answer,
-      },
-    })),
-  };
-
-  // Pull the home page's FAQ schema too so the page has broad FAQ coverage,
-  // not just neighborhood ones.
-  const baseFaqSchema = generateFAQSchema();
+  // Only the questions a visitor can read on this page
+  const neighborhoodFaqSchema = generateFAQSchema(neighborhood.faqs);
 
   return (
     <>
       <SEO
         seo={seo}
-        schema={[neighborhoodLocalBiz, neighborhoodFaqSchema, baseFaqSchema]}
+        schema={[neighborhoodLocalBiz, neighborhoodFaqSchema]}
       />
 
       {/* Hero */}
