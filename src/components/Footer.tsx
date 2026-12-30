@@ -83,12 +83,13 @@ export default function Footer() {
               {[
                 { to: "/services/driveways", label: "Driveways" },
                 { to: "/services/patios", label: "Patios" },
-                { to: "/services/walkways-stairs", label: "Walkways & Stairs" },
-                { to: "/services/retaining-walls", label: "Retaining Walls" },
+                { to: "/services/concrete-steps", label: "Concrete steps" },
+                { to: "/services/walkways-stairs", label: "Walkways" },
+                { to: "/services/retaining-walls", label: "Retaining walls" },
                 { to: "/services/foundation-work", label: "Foundations" },
-                { to: "/services/reconditioning", label: "Repair & Reconditioning" },
-                { to: "/services/floor-leveling", label: "Floor Leveling" },
-                { to: "/year-round/", label: "All-Season Concrete" },
+                { to: "/services/reconditioning", label: "Concrete repair" },
+                { to: "/services/floor-leveling", label: "Floor leveling" },
+                { to: "/year-round/", label: "All-season concrete" },
               ].map((link) => (
                 <li key={link.to}>
                   <Link

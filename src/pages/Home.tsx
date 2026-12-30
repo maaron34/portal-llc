@@ -1,16 +1,16 @@
 import { Link } from "react-router-dom";
 import { Star, ArrowRight, CheckCircle, ShieldCheck, MessageSquare, HandCoins, Instagram, CloudRain } from "lucide-react";
 import SEO from "../components/SEO";
+import BeforeAfterPair from "../components/BeforeAfterPair";
 import { PAGE_SEO, generateLocalBusinessSchema, generateFAQSchema } from "../data/seo";
 import { BUSINESS, REVIEWS, WHY_PORTAL, SERVICE_AREAS, SECTION_QUOTES, FAQS } from "../data/content";
 import { SERVICE_BRIEF } from "../data/services";
 import { useReveal } from "../utils/useReveal";
 
 const BEFORE_AFTER = [
-  { before: "/images/before-after/before-stairs.jpeg", after: "/images/before-after/after-stairs.jpeg", label: "Entry stairs" },
-  { before: "/images/before-after/before-stairs2.jpeg", after: "/images/before-after/after-stairs2.jpeg", label: "Front steps" },
-  { before: "/images/before-after/before-stairs3.jpeg", after: "/images/before-after/after-stairs3.jpeg", label: "Staircase" },
-  { before: "/images/before-after/before-stairs4.jpeg", after: "/images/before-after/after-stairs4.jpeg", label: "Side stairs" },
+  { before: "/images/before-after/before-stairs.jpeg", after: "/images/before-after/after-stairs.jpeg" },
+  { before: "/images/before-after/before-stairs2.jpeg", after: "/images/before-after/after-stairs2.jpeg" },
+  { before: "/images/before-after/before-stairs4.jpeg", after: "/images/before-after/after-stairs4.jpeg" },
 ];
 
 function Reveal({ children, className = "", delay = "" }: { children: React.ReactNode; className?: string; delay?: string }) {
@@ -203,52 +203,33 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Before & After - Repair & Reconditioning */}
+      {/* Before and after - concrete repair */}
       <section className="py-20 sm:py-28 bg-portal-cream">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <Reveal className="text-center mb-14">
             <SectionQuote quote={SECTION_QUOTES[1]} />
             <h2 className="text-3xl sm:text-4xl font-extrabold text-portal-dark mb-4">
-              Concrete Repair & Reconditioning
+              Concrete repair and resurfacing
             </h2>
             <p className="text-lg text-portal-mid max-w-2xl mx-auto">
               We start by removing all the damaged concrete, repair cracks and gaps with multiple coats of polymer-modified Concrete Patch by Ardex, follow that up with a broom finish overlay of polymer-modified Concrete Dressing by Ardex, and finish it off with multiple coats of color stain and sealer.
             </p>
           </Reveal>
           <RevealStagger className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {BEFORE_AFTER.map((pair, idx) => (
-              <div key={idx} className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="aspect-[4/3] rounded-xl overflow-hidden mb-2">
-                    <img
-                      src={pair.before}
-                      alt={`${pair.label} before`}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
-                  </div>
-                  <p className="text-sm font-semibold text-portal-mid text-center uppercase tracking-wide">Before</p>
-                </div>
-                <div>
-                  <div className="aspect-[4/3] rounded-xl overflow-hidden mb-2">
-                    <img
-                      src={pair.after}
-                      alt={`${pair.label} after`}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
-                  </div>
-                  <p className="text-sm font-semibold text-portal-accent text-center uppercase tracking-wide">After</p>
-                </div>
-              </div>
+            {BEFORE_AFTER.map((pair) => (
+              <BeforeAfterPair
+                key={pair.before}
+                pair={pair}
+                className="md:last:odd:col-span-2 md:last:odd:w-1/2 md:last:odd:justify-self-center"
+              />
             ))}
           </RevealStagger>
           <Reveal className="text-center mt-10">
             <Link
-              to="/services/reconditioning"
+              to="/services/reconditioning/"
               className="inline-flex items-center gap-2 text-portal-accent font-semibold no-underline hover:text-portal-accent-dark transition-colors"
             >
-              Learn About Our Reconditioning Process
+              See how we do concrete repair
               <ArrowRight size={18} />
             </Link>
           </Reveal>

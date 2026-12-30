@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import SEO from "../components/SEO";
 import { PAGE_SEO } from "../data/seo";
 import { SERVICES } from "../data/services";
+import { photoText } from "../data/photos";
 import { useReveal } from "../utils/useReveal";
 
 function Reveal({ children, className = "" }: { children: React.ReactNode; className?: string }) {
@@ -55,7 +56,7 @@ export default function Services() {
                   >
                     <img
                       src={service.heroImage}
-                      alt={service.title}
+                      alt={photoText(service.heroImage, service.title)}
                       className="w-full aspect-[3/2] object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
                     />

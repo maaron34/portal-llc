@@ -17,6 +17,10 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://buildwithportal.com/services/concrete-steps/</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://buildwithportal.com/services/walkways-stairs/</loc>
     <priority>0.8</priority>
   </url>

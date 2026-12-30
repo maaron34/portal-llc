@@ -717,7 +717,7 @@ export const WSB_QUOTE = "We are unique in that we live in and exclusively servi
 
 export const SECTION_QUOTES = [
   {
-    text: "The professionalism and quality were top notch!",
+    text: "The professionalism and quality of work were top notch!",
     author: "Raam W.",
   },
   {
@@ -725,7 +725,7 @@ export const SECTION_QUOTES = [
     author: "Sarah K.",
   },
   {
-    text: "Chris really knows his stuff. Highly recommend.",
+    text: "Chris really knows his stuff. He walked us through the whole process and helped us choose the right finish for our patio.",
     author: "Linda M.",
   },
   {
@@ -792,12 +792,44 @@ export const FAQS = [
 const SERVICE_REVIEW_KEYWORDS: Record<string, string[]> = {
   driveways: ["driveway"],
   patios: ["patio"],
-  "walkways-stairs": ["walkway", "stair", "step", "stoop", "path"],
+  "concrete-steps": ["stair", "step", "stoop"],
+  "walkways-stairs": ["walkway", "path", "sidewalk"],
   "retaining-walls": ["retaining wall", "retaining-wall"],
   "foundation-work": ["foundation", "basement", "slab", "footing", "adu"],
-  reconditioning: ["recondition", "resurfac", "restore", "overlay", "stain"],
+  reconditioning: ["repair", "resurfac", "recondition", "patch"],
   "floor-leveling": ["level", "self leveler", "self-leveler", "leveling"],
 };
+
+/**
+ * Phrases that contain a keyword but are about something else. They are taken out
+ * of the text before matching, so "every step of the way" no longer files a
+ * retaining wall review under concrete steps, while a review that uses the phrase
+ * and also describes real steps still counts.
+ */
+const NOT_ABOUT_THE_WORK = [
+  "every step of the way",
+  "navigating all the steps",
+  "curb cut in the sidewalk",
+];
+
+/** A review with any of these words is about a different service. */
+const SERVICE_REVIEW_EXCLUDES: Record<string, string[]> = {
+  // Foundation and sea wall repairs have their own pages.
+  reconditioning: ["foundation", "break wall"],
+};
+
+function reviewsMentioning(slug: string) {
+  const keywords = SERVICE_REVIEW_KEYWORDS[slug];
+  if (!keywords) return [];
+  const excludes = SERVICE_REVIEW_EXCLUDES[slug] ?? [];
+  return REVIEWS.filter((r) => {
+    const text = NOT_ABOUT_THE_WORK.reduce(
+      (t, phrase) => t.replaceAll(phrase, ""),
+      r.text.toLowerCase(),
+    );
+    return keywords.some((k) => text.includes(k)) && !excludes.some((k) => text.includes(k));
+  });
+}
 
 /**
  * Reviews that mention a given service, newest-first order preserved from
@@ -805,20 +837,10 @@ const SERVICE_REVIEW_KEYWORDS: Record<string, string[]> = {
  * renders without proof rather than crashing.
  */
 export function reviewsForService(slug: string, limit = 3) {
-  const keywords = SERVICE_REVIEW_KEYWORDS[slug];
-  if (!keywords) return [];
-  return REVIEWS.filter((r) => {
-    const text = r.text.toLowerCase();
-    return keywords.some((k) => text.includes(k));
-  }).slice(0, limit);
+  return reviewsMentioning(slug).slice(0, limit);
 }
 
 /** How many reviews mention a service. Used for the "N reviews mention..." line. */
 export function reviewCountForService(slug: string): number {
-  const keywords = SERVICE_REVIEW_KEYWORDS[slug];
-  if (!keywords) return 0;
-  return REVIEWS.filter((r) => {
-    const text = r.text.toLowerCase();
-    return keywords.some((k) => text.includes(k));
-  }).length;
+  return reviewsMentioning(slug).length;
 }
