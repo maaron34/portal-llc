@@ -10,6 +10,7 @@
 .dg [hidden]{display:none!important}
 .dg-page{max-width:520px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:20px}
 .dg-machine{background:var(--dg-machine);color:#fff;border-radius:22px;padding:22px 20px 24px;display:flex;flex-direction:column;gap:18px;border:1px solid var(--dg-line)}
+.dg-logo{display:block;width:140px;height:auto;margin:0 auto}
 .dg-name{font-size:32px;font-weight:800;line-height:1.15;color:#fff;text-align:center;text-wrap:balance;margin:0}
 .dg-name small{display:block;font-size:18px;font-weight:500;color:var(--dg-soft);margin-top:6px}
 .dg-robot{display:flex;justify-content:center}
@@ -58,6 +59,16 @@
 .dg-ba .dg-tag-b{left:10px;background:rgba(26,26,26,.85)}
 .dg-ba .dg-tag-a{right:10px;background:var(--dg-green)}
 .dg-ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+/* The opening screen: a smaller robot makes room for the logo, so the slider stays in view on a laptop. */
+.dg-v-sample .dg-robot svg{width:96px}
+.dg-v-sample .dg-lights{display:none}
+.dg-ba-sample img{object-position:50% 35%}
+.dg-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.dg-strip button{padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--dg-machine);cursor:pointer;aspect-ratio:4/3;min-width:0}
+.dg-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.dg-strip button[aria-pressed="true"]{outline:3px solid var(--dg-green-light);outline-offset:1px}
+.dg .dg-strip button:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.dg-screen p.dg-concept{font-size:14px;color:#fff}
 .dg-fine{font-size:13px;border-top:1px solid var(--dg-line);padding-top:12px}
 .dg-steps{display:flex;gap:6px}
 .dg-steps span{flex:1;height:4px;border-radius:2px;background:var(--dg-line)}
@@ -74,6 +85,9 @@
   .dg-machine{padding:14px 14px 14px;gap:12px;border-radius:18px}
   .dg-name{font-size:clamp(22px,6.5vw,28px);white-space:nowrap}
   .dg-name small{font-size:15px;margin-top:2px;white-space:normal;text-wrap:balance}
+  .dg-logo{width:120px}
+  /* The screens that already drop the robot to fit one phone screen drop the logo too; the opening screen keeps it. */
+  .dg-has-photo .dg-logo,.dg-v-contact .dg-logo,.dg-v-result .dg-logo{display:none}
   .dg-screen{padding:14px;gap:10px}
   .dg-screen h2{font-size:20px}
   .dg-screen form{gap:10px}
@@ -83,9 +97,9 @@
   .dg-working .dg-lights{display:flex}
   .dg-drop{padding:14px;gap:6px}
   .dg-btn{padding:12px 16px}
-  .dg-has-photo .dg-robot,.dg-v-contact .dg-robot,.dg-v-result .dg-robot,.dg-has-photo .dg-name small,.dg-v-contact .dg-name small,.dg-v-result .dg-name small{display:none}
+  .dg-has-photo .dg-robot,.dg-v-contact .dg-robot,.dg-v-result .dg-robot,.dg-v-sample .dg-robot,.dg-has-photo .dg-name small,.dg-v-contact .dg-name small,.dg-v-result .dg-name small,.dg-v-sample .dg-name small{display:none}
   .dg-has-photo .dg-thumb{max-height:max(90px,calc(100svh - 446px))}
   .dg-ba{width:min(100%,max(220px,calc(max(220px,100svh - 372px) * var(--ratio,1))));margin:0 auto}
   .dg-fine{padding-top:8px}
 }
-@media (max-width:560px) and (max-height:600px){.dg-robot svg{width:56px}}
+@media (max-width:560px) and (max-height:600px){.dg-robot svg{width:56px}.dg-logo{display:none}}

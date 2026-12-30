@@ -44,10 +44,16 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, de
 await ctx.route((u) => !["localhost", "127.0.0.1", "fonts.googleapis.com", "fonts.gstatic.com"].includes(u.hostname), (r) => r.abort());
 const page = await ctx.newPage();
 const shot = (name) => page.screenshot({ path: join(out, `dgreal-${name}.png`), fullPage: true });
-const open = async () => {
+const tryOwn = () => page.getByRole("button", { name: "Try it with your own photo" }).click();
+const openSamples = async () => {
   await page.goto(URL_);
   await page.evaluate(() => sessionStorage.clear());
   await page.goto(URL_);
+  await page.getByText("Your new front steps").waitFor();
+};
+const open = async () => {
+  await openSamples();
+  await tryOwn();
 };
 const toContact = async (file, job, name, phone) => {
   await page.setInputFiles('input[type="file"]', file);
@@ -60,6 +66,9 @@ const toContact = async (file, job, name, phone) => {
 
 if (offMode === "off") {
   await page.goto(URL_);
+  await page.getByText("Your new front steps").waitFor();
+  check("flag off: the examples still show", (await page.locator(".dg-strip button").count()) === 5);
+  await tryOwn();
   await page.getByText("switched off").waitFor();
   check("flag off: the page says so and offers the estimate link", (await page.getByRole("link", { name: "Get a free estimate" }).count()) === 1);
   check("flag off: no photo box", (await page.locator('input[type="file"]').count()) === 0);
@@ -68,9 +77,30 @@ if (offMode === "off") {
   process.exit(failed ? 1 : 0);
 }
 
+// ---- 0. The opening screen: slider and five examples ---------------------------
+await openSamples();
+check("the AI label is beside the examples", await page.getByText("The after pictures are AI concepts").isVisible());
+check("the estimate link goes to Portal's form", (await page.getByRole("link", { name: "Get a free estimate" }).getAttribute("href")) === "/contact#estimate-form");
+check("no sideways scroll on the examples", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+await page.waitForTimeout(3400); // let the slider's nudge finish
+await shot("00-examples");
+for (const name of ["Driveway", "Patio", "Walkway", "Retaining wall", "Front steps"]) {
+  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("heading", { name: `Your new ${name.toLowerCase()}` }).waitFor();
+  const loaded = await page.evaluate(() => [...document.querySelectorAll(".dg-ba img")].every((i) => i.complete && i.naturalWidth > 0));
+  check(`example loads: ${name}`, loaded && (await page.getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true");
+}
+await page.locator(".dg-ba input").focus();
+await page.keyboard.press("Home");
+check("arrow keys move the slider", (await page.locator(".dg-ba").evaluate((el) => el.style.getPropertyValue("--cut"))) === "0%");
+await tryOwn();
+await page.getByRole("button", { name: "See the example jobs" }).click();
+check("the way back shows the examples again", await page.getByText("Your new front steps").isVisible());
+check("looking at examples made no job and reserved no call", (await state()).jobs.length === 0 && (await state()).calls_reserved === 0);
+
 // ---- 1. The whole happy path --------------------------------------------------
 await open();
-await page.getByText("Show us the concrete").waitFor();
+await page.getByText("Show us the area you want redone").waitFor();
 check("noindex meta is on the page", (await page.locator('meta[name="robots"][content*="noindex"]').count()) === 1);
 check("no sideways scroll at 390 px", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 await shot("01-photo-empty");
@@ -91,14 +121,14 @@ await shot("03-photo-added");
 await page.getByRole("button", { name: "Next" }).click();
 await page.getByLabel("First and last name").fill("Sarah Kim");
 await page.getByLabel("Mobile number").fill("555");
-await page.getByRole("button", { name: "Make my picture" }).click();
+await page.getByRole("button", { name: /^Show me my new/ }).click();
 check("a short phone number is caught", await page.getByText("Enter a 10-digit mobile number.").isVisible());
 await page.getByLabel("Mobile number").fill("(206) 555-0142");
 await page.getByLabel("First and last name").focus();
 await shot("04-contact");
 
 // Double tap on the button.
-await page.getByRole("button", { name: "Make my picture" }).dblclick();
+await page.getByRole("button", { name: /^Show me my new/ }).dblclick();
 await page.getByText("Working on it").waitFor();
 await page.waitForTimeout(1500);
 await shot("05-working");
@@ -141,7 +171,7 @@ check("no copy claims a text was sent", !(await page.content()).match(/texted|te
 // ---- 2. A photo with a rotation tag -------------------------------------------
 await open();
 await toContact(rotatedCopy(), "Driveway", "Pat Lee", "(206) 555-0150");
-await page.getByRole("button", { name: "Make my picture" }).click();
+await page.getByRole("button", { name: /^Show me my new/ }).click();
 await page.getByText("Working on it").waitFor();
 s = await state();
 const rot = s.jobs.at(-1);
@@ -153,7 +183,7 @@ await shot("11-result-portrait");
 // ---- 3. The picture moved twice ------------------------------------------------
 await open();
 await toContact(PHOTO, "Patio", "Moved Twice", "(206) 555-0101");
-await page.getByRole("button", { name: "Make my picture" }).click();
+await page.getByRole("button", { name: /^Show me my new/ }).click();
 await page.getByText("We could not make your picture").waitFor({ timeout: 90_000 });
 await shot("12-failed");
 s = await state();
@@ -166,7 +196,7 @@ check("failure screen still takes an estimate request", true);
 // ---- 4. One retry, then fine ---------------------------------------------------
 await open();
 await toContact(PHOTO, "Walkway", "Retry Once", "(206) 555-0104");
-await page.getByRole("button", { name: "Make my picture" }).click();
+await page.getByRole("button", { name: /^Show me my new/ }).click();
 await page.getByText("Here is your walkway idea").waitFor({ timeout: 90_000 });
 s = await state();
 check("one moved picture is retried once and then shown", s.jobs.at(-1).calls === 2 && s.jobs.at(-1).status === "done");
@@ -175,12 +205,12 @@ check("one moved picture is retried once and then shown", s.jobs.at(-1).calls ==
 const before = (await state()).calls_reserved;
 await open();
 await toContact(PHOTO, "Retaining wall", "Cap Reached", "(206) 555-0102");
-await page.getByRole("button", { name: "Make my picture" }).click();
+await page.getByRole("button", { name: /^Show me my new/ }).click();
 await page.getByText("The generator is full for today").waitFor({ timeout: 20_000 });
 await shot("13-full-for-today");
 await open();
 await toContact(PHOTO, "Driveway", "Phone Limit", "(206) 555-0105");
-await page.getByRole("button", { name: "Make my picture" }).click();
+await page.getByRole("button", { name: /^Show me my new/ }).click();
 await page.getByText("That is all the pictures for today").waitFor({ timeout: 20_000 });
 await shot("14-phone-limit");
 s = await state();

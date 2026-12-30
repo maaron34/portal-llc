@@ -1,6 +1,6 @@
 # Concrete Generator 2000
 
-A homeowner adds a photo of their old concrete, says what it is, leaves a name and mobile number, waits about a minute, and sees their own photo with new plain gray concrete in a before/after slider. Then "Get a free estimate".
+The page opens on a before/after slider with five example jobs to pick from. Then a homeowner adds a photo of their old concrete, says what it is, leaves a name and mobile number, waits about a minute, and sees their own photo with new plain gray concrete in a before/after slider. Then "Get a free estimate".
 
 - Page: `/concrete-generator` (`src/pages/DrivewayGenerator.tsx`). Not linked from the site, not in the sitemap, marked noindex.
 - Server: `netlify/functions/driveway-start.ts`, `driveway-worker.ts` (background), `driveway-status.ts`. The logic is in `netlify/lib/driveway-core.ts`.
@@ -10,13 +10,21 @@ A homeowner adds a photo of their old concrete, says what it is, leaves a name a
 - On a Netlify preview address, submissions are test leads: stored as junk (`raw.junk_reason` = `generator test`), no email to Chris, no merge into a real lead.
 - Off until `DRIVEWAY_GENERATOR_ENABLED` is set.
 
+## The five examples
+
+The opening screen shows one example per project type: front steps, driveway, patio, walkway, retaining wall. They are ready-made pictures in `public/images/ai-concepts/`, listed in `src/lib/driveway-samples.ts`, so looking at them makes no paid call. They show even when the generator is switched off; "Try it with your own photo" then leads to the "switched off" screen.
+
+- Each before is a real photo. Each after is an AI edit of that photo.
+- The design system says no AI images. The generator is the one exception, and only while the words "AI concepts" stay beside the pictures. Never use these files in a gallery, an ad or a post, and never call them finished work.
+- To swap one, keep the file names. The before and after must be the same size and the same view. Save them without location data, and check for names, house numbers, plates and faces. `-thumb` is a 240 x 180 crop of the before.
+
 ## Turn it on
 
 1. Run `supabase/driveway-generator.sql` once in the Supabase SQL editor for the Portal project. It adds two tables and five functions. It changes no existing table; one function appends a file entry to a lead's `raw.files`.
 2. In Netlify, add `OPENAI_IMAGE_API_KEY` to the site's environment variables. Scope it to Functions.
 3. Add `DRIVEWAY_GENERATOR_ENABLED` = `1`.
 4. Deploy. Environment variable changes take effect on the next deploy.
-5. To turn it off, remove `DRIVEWAY_GENERATOR_ENABLED` and deploy. The page then shows "The generator is switched off right now".
+5. To turn it off, remove `DRIVEWAY_GENERATOR_ENABLED` and deploy. The page still opens on the examples, and "Try it with your own photo" then shows "The generator is switched off right now".
 
 For a private test, give both new variables to the Deploy Previews context only. The live site then stays off, and test submissions stay out of Chris's leads.
 
