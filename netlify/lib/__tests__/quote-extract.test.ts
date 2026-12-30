@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { amountsIn, extractQuote, parseQuote, when } from "../quote-extract";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { amountsIn, extractQuote, FAILED, latestQuote, parseQuote, when } from "../quote-extract";
 
 const THREE = "Our bid for the patio is $40,000. Second, a new driveway for $12,350. Finally, our bid for the walkway is $6,900.";
 const price = (kind: string, amount: number, to: number | null = null) => ({ kind, amount, to });
@@ -77,4 +77,73 @@ it("reads no price as no quote", () => {
 it("orders messages by time, not by how the time is written", () => {
   expect(when("2026-12-16T18:00:00-06:00")).toBeGreaterThan(when("2026-12-16T23:00:00.000Z"));
   expect(when("")).toBe(0);
+});
+
+describe("a later message about one piece of the bid", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const BID = { at: "2026-06-01T10:00:00Z", body: `${THREE} Steps would be an additional $900.`, prices: [...work, price("extra", 900)] };
+  /** Each message carries the model's answer for it; `null` is a failed call. */
+  const read = async (...messages: { at: string; body: string; prices: object[] | null }[]) => {
+    process.env.OPENROUTER_API_KEY = "test";
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      const text = JSON.parse(init.body).messages[1].content;
+      const m = messages.find((x) => x.body === text)!;
+      return m.prices ? new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ prices: m.prices, quote: null }) } }] })) : new Response("", { status: 500 });
+    });
+    return latestQuote(messages.map((m, i) => ({ id: `m${i}`, at: m.at, type: "email", direction: "out", body: m.body })) as never);
+  };
+  const later = (body: string, prices: object[] | null, at = "2026-06-03T10:00:00Z") => ({ at, body, prices });
+
+  it("keeps the full bid when Chris explains one price", async () => {
+    const q = await read(BID, later("The $6,900 for the walkway covers the curb.", [price("work", 6900)]));
+    expect(q).toMatchObject({ low: 59250, message_id: "m0", at: BID.at });
+    expect(q).not.toHaveProperty("pieces");
+  });
+  it("keeps it when a separate fee is named beside that price", async () => {
+    expect(await read(BID, later("The permit is $1,800. The $6,900 covers the curb.", [price("extra", 1800), price("work", 6900)]))).toMatchObject({ low: 59250 });
+  });
+  it("takes a smaller revised job, and does not go back from it", async () => {
+    const smaller = later("Revised bid: remove the patio. Driveway $12,350 and walkway $5,000.", [price("work", 12350), price("work", 5000)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, smaller)).toMatchObject({ low: 17350 });
+    expect(await read(BID, smaller, later("The $12,350 includes demo.", [price("work", 12350)]))).toMatchObject({ low: 17350 });
+    expect(await read(BID, later("Without the patio: driveway $12,350, walkway $6,900.", [price("work", 12350), price("work", 6900)]))).toMatchObject({ low: 19250 });
+  });
+  it("takes a new breakdown, a new total, or a price the bid never had", async () => {
+    expect(await read(BID, later("Patio $40,000, driveway $12,350, walkway $5,000.", [price("work", 40000), price("work", 12350), price("work", 5000)]))).toMatchObject({ low: 57350, message_id: "m1" });
+    expect(await read(BID, later("I can do all of it for $50,000.", [price("total", 50000)]))).toMatchObject({ low: 50000 });
+    expect(await read(BID, later("The fence would be $3,000.", [price("work", 3000)]))).toMatchObject({ low: 3000 });
+  });
+  it("does not bring back a bid a newer total replaced", async () => {
+    const total = later("I can do all of it for $50,000.", [price("total", 50000)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, total, later("The $6,900 covers the curb.", [price("work", 6900)]))).not.toMatchObject({ low: 59250 });
+  });
+  it("does not bring back a breakdown Chris has revised", async () => {
+    const revised = later("Revised: patio $38,000, driveway $11,000, walkway $5,000.", [price("work", 38000), price("work", 11000), price("work", 5000)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, revised, later("I can still do the walkway for $6,900.", [price("work", 6900)]))).toMatchObject({ low: 6900 });
+    expect(await read(BID, revised, later("The $5,000 covers the curb.", [price("work", 5000)]))).toMatchObject({ low: 54000, message_id: "m1" });
+  });
+  it("keeps the full bid through two follow-up answers", async () => {
+    const two = later("Driveway $12,350 and walkway $6,900 include demo.", [price("work", 12350), price("work", 6900)], "2026-06-02T10:00:00Z");
+    expect(await read(BID, two, later("The $6,900 covers the curb.", [price("work", 6900)]))).toMatchObject({ low: 59250 });
+  });
+  it("takes a revised bid even when the older message cannot be read", async () => {
+    const smaller = later("Revised bid: remove the patio. Driveway $12,350 and walkway $5,000.", [price("work", 12350), price("work", 5000)]);
+    expect(await read({ ...BID, prices: null }, smaller)).toMatchObject({ low: 17350 });
+  });
+  it("reads a bounded number of messages", async () => {
+    const again = Array.from({ length: 10 }, (_, i) => later(`Note ${i}: the $6,900 covers the curb.`, [price("work", 6900)], `2026-06-02T1${i}:00:00Z`));
+    let calls = 0;
+    const read10 = read(BID, ...again);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (...a: Parameters<typeof fetch>) => (calls++, real(...a)));
+    await read10;
+    expect(calls).toBeLessThanOrEqual(7);
+  });
+  it("finds the bid behind a run of ordinary messages", async () => {
+    const chat = Array.from({ length: 8 }, (_, i) => later(`Photo ${i} received, thanks.`, [], `2026-06-02T1${i}:00:00Z`));
+    expect(await read(BID, ...chat, later("The $6,900 for the walkway includes demo.", [price("work", 6900)]))).toMatchObject({ low: 59250 });
+  });
+  it("saves nothing when the older message cannot be read", async () => {
+    expect(await read({ ...BID, prices: null }, later("The $6,900 covers the curb.", [price("work", 6900)]))).toBe(FAILED);
+  });
 });

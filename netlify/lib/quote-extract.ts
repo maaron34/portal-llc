@@ -8,6 +8,9 @@
  * read those reliably, so a small model does, and the result is saved on the
  * lead as raw.quoted_estimate for the CRM to show at the top.
  *
+ * The newest price wins, except when it only repeats one piece of a longer bid
+ * ("the $8,000 for the apron covers the curb"): the full bid stands (repeatsPartOf).
+ *
  * Only Chris's newest words are read: quoted history below a reply is cut, and
  * his standard "send me photos and I can respond with a ballpark" opener has no
  * number in it, so it reads as no quote.
@@ -160,15 +163,17 @@ Rules:
 /** The model call failed (timeout, HTTP error, unreadable answer): unknown, not "no quote". */
 export const FAILED = "failed" as const;
 
+const HAS_FIGURE = /\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d\s?(dollars|bucks)\b/i;
+
 export async function extractQuote(
   text: string,
   opts: { timeoutMs?: number; onRaw?: (answer: string) => void } = {}
-): Promise<Omit<QuotedEstimate, "source" | "at" | "message_id"> | null | typeof FAILED> {
+): Promise<(Omit<QuotedEstimate, "source" | "at" | "message_id"> & { pieces?: number[] }) | null | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
   // No dollar figure at all means no quote; skip the model call. A bare number is
   // a phone, an address or a time ("1030 or 1045" once read as a price range):
   // Chris has never written a price without a "$" or a "K".
-  if (!key || !/\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d\s?(dollars|bucks)\b/i.test(text)) return null;
+  if (!key || !HAS_FIGURE.test(text)) return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 8000);
   try {
@@ -198,7 +203,9 @@ export async function extractQuote(
     const answer = JSON.parse(match[0]) as Record<string, unknown>;
     // The model saw a quote but its figure is not in the message: unread, not
     // "no quote", so an older price is not shown in its place.
-    return parseQuote(answer, text) ?? (Array.isArray(answer.prices) && answer.prices.some((x) => (x as { kind?: unknown } | null)?.kind !== "extra") ? FAILED : null);
+    const quote = parseQuote(answer, text);
+    if (quote) return { ...quote, pieces: piecesOnly(answer) };
+    return Array.isArray(answer.prices) && answer.prices.some((x) => (x as { kind?: unknown } | null)?.kind !== "extra") ? FAILED : null;
   } catch (err) {
     console.error("quote-extract threw:", err);
     return FAILED;
@@ -306,12 +313,31 @@ export function parseQuote(p: Record<string, unknown>, text: string): Omit<Quote
   };
 }
 
+/** The prices of separate pieces of work, when the message gives nothing else: no total for the job and no choice. */
+export function piecesOnly(p: Record<string, unknown>): number[] | undefined {
+  const main = ((Array.isArray(p.prices) ? p.prices : []) as { amount?: unknown; to?: unknown; kind?: unknown }[]).filter((x) => x?.kind !== "extra");
+  return main.length && main.every((x) => x.kind === "work" && x.to == null && typeof x.amount === "number") ? main.map((x) => Math.round(x.amount as number)) : undefined;
+}
+
+/**
+ * Chris answering a question about one piece of a bid, not sending a new one: the
+ * newer message has fewer pieces than the bid and every price in it is one of the
+ * bid's. Any new price, a total, a choice, or a message that says the bid changed
+ * (CHANGED) replaces the bid: a smaller job must never show its old, larger price.
+ */
+export function repeatsPartOf(pieces: number[] | undefined, bid: { parts?: number[] }): boolean {
+  if (!pieces || !bid.parts || pieces.length >= bid.parts.length) return false;
+  return pieces.every((n) => bid.parts!.includes(n));
+}
+const CHANGED = /\b(revis(ed?|ion|ing)|updated?|new (bid|price|quote|estimate|total)|remov(e|ed|ing) the|without the|leav(e|ing) out|skip(ping)?|instead|only (do|doing)|just (do|doing))\b/i;
+
 /** A message time as a number: emails carry a "-06:00" offset and texts a "Z", so the strings do not sort. No date sorts last. */
 export const when = (at: string | undefined): number => Date.parse(at || "") || 0;
 
 /**
  * The newest quote in Chris's messages, reading at most MAX_MESSAGES of his
- * emails and texts newest first. Null when none of them carries a price.
+ * emails and texts newest first, or the full bid it repeats one piece of. Null
+ * when none of them carries a price.
  */
 export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?: (answer: string) => void } = {}): Promise<QuotedEstimate | null | typeof FAILED> {
   // Chris's own messages, plus his earlier emails as quoted in customers'
@@ -331,16 +357,39 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
     })
     .sort((a, b) => when(b.at) - when(a.at))
     // Every reply in a thread quotes the same email again; read it once.
-    .filter((c, i, all) => all.findIndex((o) => squash(o.words) === squash(c.words)) === i)
-    .slice(0, MAX_MESSAGES);
-  for (const { e, words, at } of candidates) {
-    const q = await extractQuote(words, opts);
-    // A message that could not be read stops the scan: an older price must not
-    // stand in for a newer one nobody has read yet.
-    if (q === FAILED) return FAILED;
-    // An unreadable date stays empty: quote-extract then saves it only when the
-    // lead has no price yet, so it never outranks a dated one.
-    if (q) return { ...q, source: e.type === "text" ? "text" : "email", at, message_id: e.id };
-  }
-  return null;
+    .filter((c, i, all) => all.findIndex((o) => squash(o.words) === squash(c.words)) === i);
+  type Candidate = (typeof candidates)[number];
+  // An unreadable date stays empty: quote-extract then saves it only when the
+  // lead has no price yet, so it never outranks a dated one.
+  const saved = ({ e, at }: Candidate, q: Exclude<Awaited<ReturnType<typeof extractQuote>>, null | typeof FAILED>): QuotedEstimate => {
+    const quote: QuotedEstimate & { pieces?: number[] } = { ...q, source: e.type === "text" ? "text" : "email", at, message_id: e.id };
+    delete quote.pieces;
+    return quote;
+  };
+  // The price that stands as of candidates[from]: its own, or the full bid it repeats
+  // a piece of. That bid is itself the one standing at the time, so a bid Chris has
+  // since revised is never brought back.
+  // The whole look-back reads at most MAX_MESSAGES more; messages with no figure in
+  // them cost nothing and do not count.
+  let lookedBack = 0;
+  const standing = async (from: number): Promise<QuotedEstimate | null | typeof FAILED> => {
+    for (let i = from; i < candidates.length && (from === 0 ? i < MAX_MESSAGES : lookedBack < MAX_MESSAGES); i++) {
+      if (from > 0 && HAS_FIGURE.test(candidates[i].words)) lookedBack++;
+      const q = await extractQuote(candidates[i].words, opts);
+      // A message that could not be read stops the scan: an older price must not
+      // stand in for a newer one nobody has read yet.
+      if (q === FAILED) return FAILED;
+      if (!q) continue;
+      // Look back only when an older message has one of these figures in it, and never
+      // from a message that says the bid changed.
+      if (q.pieces && !CHANGED.test(candidates[i].words) && candidates.slice(i + 1).some((o) => q.pieces!.some((n) => amountsIn(o.words).has(n)))) {
+        const bid = await standing(i + 1);
+        if (bid === FAILED) return FAILED;
+        if (bid && repeatsPartOf(q.pieces, bid)) return bid;
+      }
+      return saved(candidates[i], q);
+    }
+    return null;
+  };
+  return standing(0);
 }
