@@ -69,6 +69,10 @@
 .dg-strip button[aria-pressed="true"]{outline:3px solid var(--dg-green-light);outline-offset:1px}
 .dg .dg-strip button:focus-visible{outline:3px solid #fff;outline-offset:1px}
 .dg-screen p.dg-concept{font-size:14px;color:#fff}
+/* The estimate request went through: it takes the button's place and must not read like one more caption. */
+.dg-sent{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px;border:2px solid var(--dg-green-light);border-radius:8px;background:var(--dg-machine);color:#fff;text-align:center;text-wrap:balance}
+.dg-sent svg{color:var(--dg-green-light)}
+.dg-sent strong{font-size:18px;font-weight:800}
 .dg-fine{font-size:13px;border-top:1px solid var(--dg-line);padding-top:12px}
 .dg-steps{display:flex;gap:6px}
 .dg-steps span{flex:1;height:4px;border-radius:2px;background:var(--dg-line)}

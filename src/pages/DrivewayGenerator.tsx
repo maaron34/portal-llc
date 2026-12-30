@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle } from "lucide-react";
 import { BUSINESS } from "../data/content";
 import { track } from "../lib/analytics";
 import { attributionAnalytics, attributionPayload } from "../lib/attribution";
@@ -540,10 +541,14 @@ export default function DrivewayGenerator() {
   const estimateBlock = (
     <>
       {estimate === "sent" ? (
-        <p role="status">We have your request and will be in touch.</p>
+        <div className="dg-sent" role="status">
+          <CheckCircle aria-hidden="true" size={28} />
+          <strong>Your request is sent</strong>
+          <span>We have your number and will be in touch about your free estimate.</span>
+        </div>
       ) : (
         <button className="dg-btn" type="button" onClick={askForEstimate} disabled={estimate === "sending"}>
-          Get a free estimate
+          {estimate === "sending" ? "Sending your request" : "Get a free estimate"}
         </button>
       )}
       {estimate === "error" && (
