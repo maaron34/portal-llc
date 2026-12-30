@@ -562,6 +562,7 @@ export default function DrivewayGenerator() {
     <div className="dg">
       <div className="dg-page">
         <section className={`dg-machine dg-v-${shown}${shown === "photo" && photo ? " dg-has-photo" : ""}${shown === "working" ? " dg-working" : ""}`} aria-live="polite">
+          <img className="dg-logo" src="/images/brand/portal-logo-white-small.webp" alt="Portal Seattle Concrete" width={420} height={251} />
           <h1 className="dg-name">
             {PRODUCT_NAME}
             <small>Upload a photo and see your project magically transformed!</small>
