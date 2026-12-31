@@ -335,17 +335,20 @@ const CHANGED = /\b(revis(ed?|ion|ing)|updated?|new (bid|price|quote|estimate|to
 /** One part of an earlier bid priced again: the old price, and what the message prices now. */
 export type Swap = { old: number; now: number[] };
 
+const REPLACED = /\b(?:instead of|rather than|down from|up from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:original|previous|earlier|prior|first)\s+)?(?:(?:price|bid|quote|estimate)\s+(?:of\s+)?)?(\$\s?\d[\d,]*(?:\.\d+)?(?:\s?k\b)?|\d+(?:\.\d+)?\s?k\b)/gi;
+
 /** The old prices in "$30,000 instead of $40,000" and "down from $40,000". */
 export function replacedIn(text: string): number[] {
-  const re = /\b(?:instead of|rather than|down from|up from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:original|previous|earlier|prior|first)\s+)?(?:(?:price|bid|quote|estimate)\s+(?:of\s+)?)?(\$\s?\d[\d,]*(?:\.\d+)?(?:\s?k\b)?|\d+(?:\.\d+)?\s?k\b)/gi;
-  return [...text.matchAll(re)].flatMap((m) => [...amountsIn(m[1].replace(/[,.]+$/, ""))].slice(0, 1));
+  return [...text.matchAll(REPLACED)].flatMap((m) => [...amountsIn(m[1].replace(/[,.]+$/, ""))].slice(0, 1));
 }
 
 const amountsOf = (p: Record<string, unknown>) => (Array.isArray(p.prices) ? p.prices : []) as { amount?: unknown; to?: unknown; kind?: unknown }[];
 
 /** The model's list without a price the message says is replaced, unless that is all there is. */
 function withoutReplaced(p: Record<string, unknown>, text: string): Record<string, unknown> {
-  const old = replacedIn(text);
+  // A price also written elsewhere in the message is current for something else.
+  const elsewhere = amountsIn(text.replace(REPLACED, " "));
+  const old = replacedIn(text).filter((n) => !elsewhere.has(n));
   if (!old.length) return p;
   const left = amountsOf(p).filter((x) => !old.includes(Number(x?.amount)));
   return left.some((x) => x?.kind !== "extra") ? { ...p, prices: left } : p;

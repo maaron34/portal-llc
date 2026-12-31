@@ -196,7 +196,7 @@ export function markPassed(step: string, action: NextAction, now = new Date()): 
   const re = new RegExp(`(week of (?:${WEEKDAY})?)?\\b${MONTH} (\\d{1,2})(?:st|nd|rd|th)?\\b(?:\\s*(?:-|\u2013|to|or|and|&)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?::|am\\b|pm\\b)))?`, "gi");
   for (const m of step.matchAll(re)) {
     // "Dec 4, or reschedule after Jan 2": the second date is not the day itself.
-    if (HISTORY.test(step.slice(0, m.index)) || /\b(after|until|before|reopens?)\s+(?:[a-z]+\s+)?$/i.test(step.slice(0, m.index))) continue;
+    if (HISTORY.test(step.slice(0, m.index)) || /\b(after|reopens?)\s+(?:[a-z]+\s+)?$/i.test(step.slice(0, m.index))) continue;
     add(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), Number(m[4] && Number(m[4]) > Number(m[3]) && Number(m[4]) <= 31 ? m[4] : m[3]), m[1] ? 6 : 0);
   }
   if (!days.length || Math.max(...days) >= today.getTime()) return step;

@@ -60,6 +60,7 @@ describe("a passed date says so (2026-12-30)", () => {
     expect(passed("Confirm work start for Dec 4.", "schedule_job")).toBe(true);
     expect(passed("Confirm work start for Dec 4 or reschedule after office reopens Jan 2.", "schedule_job")).toBe(true);
     expect(passed("Work starts after Jan 2.", "schedule_job")).toBe(false);
+    expect(passed("Call before Dec 17.", "call_back")).toBe(true);
   });
   it("leaves days ahead, history, other actions and lines that already say it", () => {
     expect(passed("Work starts Mon Jan 11.", "schedule_job")).toBe(false);
