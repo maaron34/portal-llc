@@ -22,6 +22,7 @@ describe("no payment on record (2026-12-30)", () => {
       [card({ suggest_stage: "lost" }), { stage: "quoted", raw: {} }],
       [card(), { stage: "signed", raw: { invoices: [{ number: "1", total: 10, balance: 0, date: "2026-12-01" }] } }],
       [card({ next_step: "Customer hired someone else.", suggest_stage: null }), { stage: "quoted", raw: {} }],
+      [card({ action: "collect_payment", next_step: "Not paid in full. Follow up on payment.", suggest_stage: null }), { stage: "signed", raw: {} }],
       [card({ action: "waiting", next_step: "Work done in Nov. Wants edge sanding.", suggest_stage: null }), { stage: "signed", raw: {} }],
     ] as const) expect(enforceNoRecord(c, lead as never)).toEqual(c);
   });

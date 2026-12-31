@@ -378,7 +378,8 @@ export function swapPart<T extends Pick<QuotedEstimate, "low" | "high">>(q: T, s
   const parts = bid.parts;
   if (!parts || parts.filter((n) => n === swap.old).length !== 1) return null;
   const others = parts.filter((n) => n !== swap.old);
-  if (swap.now.some((n) => others.includes(n))) return null;
+  // One new price is the swapped part's, even when another part costs the same.
+  if (swap.now.length > 1 && swap.now.some((n) => others.includes(n))) return null;
   // The bid's own total can carry a discount, so the change is applied to it.
   const rest = bid.low - swap.old;
   if (rest <= 0) return null;

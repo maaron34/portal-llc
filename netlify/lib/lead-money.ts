@@ -178,7 +178,7 @@ export function unsigned(lead: { stage: string; raw?: Raw }): boolean {
   return ["new", "contacted", "quoted"].includes(lead.stage) && lead.raw?.pandadoc_status !== undefined && lead.raw.pandadoc_status !== "signed";
 }
 
-const SAYS_PAID = /\b(paid in full|fully paid|paid off|(complete|completed|finished|done) and paid)\b/i;
+const SAYS_PAID = /(?<!\b(?:not|until|once|when|if|isn't|isn\u2019t|never) (?:yet |been |it is |it's )?)\b(paid in full|fully paid|paid off|(complete|completed|finished|done) and paid)\b/i;
 const SAYS_DONE = /\b(job|work|project|pour)\b[^.]{0,30}\b(complete|completed|finished|done)\b/i;
 
 /**

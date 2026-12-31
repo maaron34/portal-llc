@@ -173,6 +173,9 @@ describe("a later message about one piece of the bid", () => {
   it("keeps another part that costs what the replaced one did", async () => {
     expect(await read(BID, later("The patio is $30,000 instead of $40,000. The driveway is $40,000.", [price("work", 30000), price("work", 40000)]))).toMatchObject({ low: 70000 });
   });
+  it("swaps to a price another part already has", async () => {
+    expect(await read(BID, later("The patio is $12,350 instead of $40,000.", [price("work", 12350)]))).toMatchObject({ low: 31600 });
+  });
   it("reads a swap written with a K", async () => {
     expect(await read(BID, later("Patio 30k instead of 40k.", [price("work", 30000)]))).toMatchObject({ low: 49250 });
   });
