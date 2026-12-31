@@ -34,3 +34,36 @@ export function track(event: string, properties: Record<string, string | undefin
   if (!started) return;
   posthog.capture(event, properties);
 }
+
+const FLAG_WAIT_MS = 1500;
+
+/**
+ * Asks PostHog which version of a test this visitor gets, and calls back once
+ * with it. Reading the flag is what enters the visitor in the test, so it is
+ * read only when the test is live and the answer came in time to be shown.
+ * Otherwise the answer is undefined and the visitor is not counted.
+ *
+ * Returns a function that cancels the wait.
+ */
+export function readFlag(key: string, onValue: (value: string | undefined) => void): () => void {
+  if (!started) return () => {};
+  let settled = false;
+  const settle = (value: string | undefined) => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(timer);
+    onValue(value);
+  };
+  const timer = window.setTimeout(() => settle(undefined), FLAG_WAIT_MS);
+  const stop = posthog.onFeatureFlags((active) => {
+    if (settled) return;
+    if (!active.includes(key)) return settle(undefined);
+    const value = posthog.getFeatureFlag(key);
+    settle(typeof value === "string" ? value : undefined);
+  });
+  return () => {
+    settled = true;
+    window.clearTimeout(timer);
+    stop();
+  };
+}

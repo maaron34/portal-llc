@@ -2,7 +2,7 @@
 
 The page opens on a before/after slider with five example jobs to pick from. Then a homeowner adds a photo of their old concrete, says what it is, leaves a name and mobile number, waits about a minute, and sees their own photo with new plain gray concrete in a before/after slider. Then "Get a free estimate".
 
-- Page: `/concrete-generator` (`src/pages/DrivewayGenerator.tsx`). Not linked from the site, not in the sitemap, marked noindex.
+- Page: `/concrete-generator` (`src/pages/DrivewayGenerator.tsx`). Linked only from the Generator box on the ad pages (`src/components/GeneratorHero.tsx`, see `docs/generator-page-test.md`). Not in the sitemap, marked noindex.
 - Server: `netlify/functions/driveway-start.ts`, `driveway-worker.ts` (background), `driveway-status.ts`. The logic is in `netlify/lib/driveway-core.ts`.
 - Product name: one constant, `PRODUCT_NAME` in `src/lib/driveway-shared.ts`.
 - Files, tables and environment variables keep the working name `driveway`.
