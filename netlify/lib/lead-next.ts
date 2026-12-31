@@ -13,7 +13,8 @@
  */
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
-import { billKind, enforceMoney, moneyLine, moneyPrint } from "./lead-money";
+import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
+import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
 const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-haiku-4.5";
@@ -144,6 +145,77 @@ export function fixWeekdayDates(text: string, now = new Date()): string {
   });
 }
 
+const MONTH = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?";
+const WEEKDAY = "(?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,? )?";
+const shortDay = (d: Date) => dayLabel(d).replace(",", "");
+
+/**
+ * "today" and "tomorrow" on a card are wrong a day later, and a card rebuilt from
+ * an old message copied its "today": "Call at noon today (Thu Dec 17)" on Dec 30.
+ * The date goes in instead: the one written beside the word, else the day the
+ * message that used the word means, else today's.
+ */
+export function datedWords(step: string, entries: CorrespondenceEntry[], now = new Date()): string {
+  const near = `${WEEKDAY}${MONTH} \\d{1,2}(?:st|nd|rd|th)?`;
+  const word = "\\b(today|tomorrow|tonight)\\b(?!['\u2019]s)";
+  let out = step
+    .replace(new RegExp(`${word},? ?\\(?(${near})\\b\\)?`, "gi"), (_all, _w, date) => date)
+    .replace(new RegExp(`(${near})\\b,? ?\\(${word}\\)`, "gi"), (_all, date) => date);
+  const today = seattleDay(now).getTime();
+  const said = realEntries(entries).slice(-MAX_MESSAGES).filter((e) => e.type !== "call");
+  out = out.replace(new RegExp(word, "gi"), (w: string) => {
+    const plus = /tomorrow/i.test(w) ? DAY_MS : 0;
+    // The days people's own "today" and "tomorrow" meant, newest last.
+    const means = said.flatMap((e) => [...ownWords(e.body || "").matchAll(new RegExp(word, "gi"))].map((m) => ({ w: m[1].toLowerCase(), day: seattleDay(new Date(e.at)).getTime() + (/tomorrow/i.test(m[1]) ? DAY_MS : 0) })));
+    const here = today + plus;
+    if (means.some((m) => m.day === here)) return shortDay(new Date(here));
+    const same = means.filter((m) => m.w === w.toLowerCase()).at(-1);
+    return shortDay(new Date(same ? same.day : here));
+  });
+  return out;
+}
+
+const COMING: NextAction[] = ["call_back", "schedule", "schedule_job"];
+/** Words before a date that make it history, not the day the step is for. */
+const HISTORY = /\b(received|paid|sent|signed|answered|asked|called|wrote|replied|texted|emailed|since|missed|visited|met|finished|opened|quoted|requested|left|accepted|approved|agreed)\b[^.;:]*$/i;
+
+/**
+ * A call, visit or work day whose date is behind us says so. Nobody rebuilt these
+ * cards for weeks, so they read as if the day were still ahead (2026-12-30). A
+ * booked visit is left alone: the CRM already handles the day after it.
+ */
+export function markPassed(step: string, action: NextAction, now = new Date()): string {
+  if (!COMING.includes(action) || /\b(passed|past|overdue|was (set|scheduled|due)|next week)\b/i.test(step)) return step;
+  const today = seattleDay(now);
+  const days: number[] = [];
+  const add = (mon: number, day: number, plus = 0) => {
+    // The year that puts the date nearest today.
+    const t = [-1, 0, 1].map((y) => Date.UTC(today.getUTCFullYear() + y, mon, day)).reduce((a, b) => (Math.abs(b - today.getTime()) < Math.abs(a - today.getTime()) ? b : a));
+    days.push(t + plus * DAY_MS);
+  };
+  const re = new RegExp(`(week of (?:${WEEKDAY})?)?\\b${MONTH} (\\d{1,2})(?:st|nd|rd|th)?\\b(?:\\s*(?:-|\u2013|to|or|and|&)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?::|am\\b|pm\\b)))?`, "gi");
+  for (const m of step.matchAll(re)) {
+    // "Dec 4, or reschedule after Jan 2": the second date is not the day itself.
+    if (HISTORY.test(step.slice(0, m.index)) || /\b(after|reopens?)\s+(?:[a-z]+\s+)?$/i.test(step.slice(0, m.index))) continue;
+    add(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), Number(m[4] && Number(m[4]) > Number(m[3]) && Number(m[4]) <= 31 ? m[4] : m[3]), m[1] ? 6 : 0);
+  }
+  if (!days.length || Math.max(...days) >= today.getTime()) return step;
+  return `Date passed: ${step}`;
+}
+
+/**
+ * What the card is read from. On a partner's own lead (an outside engineer), the
+ * emails that partner sent Portal's customers are someone else's job, so they and a
+ * request made from one are left out.
+ */
+export function ownThread<T extends Pick<LeadRow, "email" | "name" | "message">>(lead: T, entries: CorrespondenceEntry[]): { lead: T; entries: CorrespondenceEntry[]; partnerOnly: boolean } {
+  if (!isPartnerEmail(lead.email)) return { lead, entries, partnerOnly: false };
+  const other = (body: string | null | undefined) => isPartnerToCustomer(body || "", lead.email || "", lead.name);
+  const kept = entries.filter((e) => !(e.direction === "in" && e.type === "email" && other(e.body)));
+  const message = other(lead.message) ? null : lead.message;
+  return { lead: { ...lead, message }, entries: kept, partnerOnly: !message && !realEntries(kept).length };
+}
+
 /** The thread as the model reads it: oldest first, newest words only, dated in Seattle time. */
 export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw">, entries: CorrespondenceEntry[], now = new Date()): string {
   const lines: string[] = [];
@@ -153,7 +225,9 @@ export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage
   const quoted = (lead.raw?.quoted_estimate as { summary?: unknown } | undefined)?.summary;
   if (typeof quoted === "string") lines.push(`Price Chris quoted: ${quoted}`);
   const contract = lead.raw?.pandadoc_amount;
-  if (typeof contract === "number" && contract > 0) lines.push(`Signed contract price (PandaDoc, before tax): $${contract.toLocaleString("en-US")}`);
+  // "quoted" means the customer only opened the agreement. Called a signed price here, it
+  // became "paid in full" and "Contract signed" on a card (2026-12-30).
+  if (typeof contract === "number" && contract > 0) lines.push(`${unsigned(lead) ? "Agreement price, NOT signed yet, only opened" : "Signed contract price"} (PandaDoc, before tax): $${contract.toLocaleString("en-US")}`);
   // QuickBooks payments, so the model can tell a deposit from payment in full.
   const pays = (lead.raw?.customer as { payments?: { date?: unknown; amount?: unknown }[] } | undefined)?.payments;
   if (Array.isArray(pays) && pays.length) {
@@ -398,16 +472,39 @@ export function enforceWorkDay(
   return { ...parsed, action: "schedule_job", visit_at: null, next_step: clip(parsed.next_step.replace(/\b(?:site )?visit\b/i, (w) => (/^[SV]/.test(w) ? "Work day" : "work day"))) };
 }
 
+/**
+ * An agreement the customer has opened already carries the price, so "send a
+ * price" is wrong while it is the last thing on the lead. The model gave that
+ * answer on some reads and "opened but not signed" on others (2026-12-30).
+ */
+export function enforceSentPrice(
+  parsed: Omit<LeadNext, "based_on" | "at" | "model">,
+  lead: Pick<LeadRow, "stage" | "raw">,
+  entries: CorrespondenceEntry[]
+): Omit<LeadNext, "based_on" | "at" | "model"> {
+  const price = lead.raw?.pandadoc_amount;
+  if (parsed.action !== "estimate" || !unsigned(lead) || typeof price !== "number" || price <= 0) return parsed;
+  if (realEntries(entries).at(-1)?.source !== "pandadoc") return parsed;
+  return { action: "waiting", next_step: `Opened the $${price.toLocaleString("en-US")} agreement but has not signed.`, visit_at: null, evidence: null, suggest_stage: null };
+}
+
 export async function readNext(
-  lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw" | "correspondence">,
+  row: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "email" | "raw" | "correspondence">,
   opts: { timeoutMs?: number; now?: Date; onRaw?: (answer: string) => void } = {}
 ): Promise<LeadNext | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return FAILED;
   const now = opts.now ?? new Date();
-  const entries = Array.isArray(lead.correspondence) ? lead.correspondence : [];
+  const all = Array.isArray(row.correspondence) ? row.correspondence : [];
+  const { lead, entries, partnerOnly } = ownThread(row, all);
+  // Tied to the newest message on the lead, read or skipped, so the CRM and the sweep see a current card.
+  const newest = realEntries(all).at(-1);
+  const stamp = { based_on: { id: newest?.id ?? null, at: newest?.at ?? null, request: requestPrint(row.message), money: moneyPrint(row.raw) }, at: now.toISOString(), model: OPENROUTER_MODEL };
+  if (partnerOnly) {
+    const none = { action: "closed" as const, next_step: "Partner, not a customer job. No next step.", visit_at: null, evidence: null, suggest_stage: null };
+    return { ...enforceMoney(none, { ...lead, correspondence: entries }, now), ...stamp };
+  }
   const text = transcript(lead, entries, now);
-  const newest = realEntries(entries).at(-1);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
   try {
@@ -434,13 +531,13 @@ export async function readNext(
     if (typeof raw === "string") opts.onRaw?.(raw);
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
-    const parsed = read ? enforceMoney(enforceWorkDay(enforceWaiting(read, entries, lead.name), lead), lead, now) : null;
+    const parsed = read ? enforceMoney(enforceNoRecord(enforceWorkDay(enforceSentPrice(enforceWaiting(read, entries, lead.name), lead, entries), lead), lead), { ...lead, correspondence: entries }, now) : null;
     if (!parsed) {
       // The answer is the only clue to a failure, and it holds no secrets.
       console.error("lead-next unusable answer:", String(raw).slice(0, 400));
       return FAILED;
     }
-    return { ...parsed, next_step: clip(parsed.next_step), based_on: { id: newest?.id ?? null, at: newest?.at ?? null, request: requestPrint(lead.message), money: moneyPrint(lead.raw) }, at: now.toISOString(), model: OPENROUTER_MODEL };
+    return { ...parsed, next_step: clip(markPassed(datedWords(parsed.next_step, entries, now), parsed.action, now)), ...stamp };
   } catch (err) {
     console.error("lead-next threw:", err);
     return FAILED;
