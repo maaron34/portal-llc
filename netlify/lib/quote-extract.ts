@@ -337,7 +337,7 @@ export type Swap = { old: number; now: number[] };
 
 /** The old prices in "$30,000 instead of $40,000" and "down from $40,000". */
 export function replacedIn(text: string): number[] {
-  const re = /\b(?:instead of|rather than|down from|up from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:original|previous|earlier|prior|first)\s+)?(?:(?:price|bid|quote|estimate)\s+(?:of\s+)?)?(\$\s?\d[\d,]*(?:\.\d+)?(?:\s?k\b)?)/gi;
+  const re = /\b(?:instead of|rather than|down from|up from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:original|previous|earlier|prior|first)\s+)?(?:(?:price|bid|quote|estimate)\s+(?:of\s+)?)?(\$\s?\d[\d,]*(?:\.\d+)?(?:\s?k\b)?|\d+(?:\.\d+)?\s?k\b)/gi;
   return [...text.matchAll(re)].flatMap((m) => [...amountsIn(m[1].replace(/[,.]+$/, ""))].slice(0, 1));
 }
 
@@ -354,14 +354,14 @@ function withoutReplaced(p: Record<string, unknown>, text: string): Record<strin
 const DROPS = /\b(remov(e|ed|ing) the|without the|leav(e|ing) out|skip(ping)?|only (do|doing)|just (do|doing)|no longer|cancel(l?ed|l?ing)?)\b/i;
 
 /**
- * The swap a message makes, or undefined. Not when it prices two things again,
+ * The swap a message makes, or undefined. Not when it prices two pieces of work,
  * gives a total for the whole job, or drops part of the work: then its own price
  * stands.
  */
 export function swapIn(p: Record<string, unknown>, text: string): Swap | undefined {
   const old = [...new Set(replacedIn(text))];
   const main = amountsOf(p).filter((x) => x?.kind !== "extra");
-  if (old.length !== 1 || DROPS.test(text) || main.some((x) => x.kind === "total")) return undefined;
+  if (old.length !== 1 || DROPS.test(text) || main.some((x) => x.kind === "total") || main.filter((x) => x.kind === "work").length > 1) return undefined;
   return { old: old[0], now: main.flatMap((x) => [x.amount, x.to]).filter((n): n is number => typeof n === "number") };
 }
 

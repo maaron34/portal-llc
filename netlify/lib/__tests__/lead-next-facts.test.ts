@@ -45,6 +45,9 @@ describe("a passed date says so (2026-12-30)", () => {
   it("marks calls, visits and work days behind us", () => {
     expect(markPassed("Call at noon Thu Dec 17 about stairs.", "call_back", DEC30)).toBe("Date passed: Call at noon Thu Dec 17 about stairs.");
     expect(passed("Offered Oct 5-7 times. Confirm a day.")).toBe(true);
+    expect(passed("Call on Dec 17th.", "call_back")).toBe(true);
+    expect(passed("Offered Dec 29th or 31st.")).toBe(false);
+    expect(datedWords("Call today (Thu Dec 17th).", [], DEC30)).toBe("Call Thu Dec 17th.");
     expect(passed("Confirm work start for Dec 4.", "schedule_job")).toBe(true);
   });
   it("leaves days ahead, history, other actions and lines that already say it", () => {

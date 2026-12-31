@@ -156,7 +156,7 @@ const shortDay = (d: Date) => dayLabel(d).replace(",", "");
  * message that used the word means, else today's.
  */
 export function datedWords(step: string, entries: CorrespondenceEntry[], now = new Date()): string {
-  const near = `${WEEKDAY}${MONTH} \\d{1,2}`;
+  const near = `${WEEKDAY}${MONTH} \\d{1,2}(?:st|nd|rd|th)?`;
   const word = "\\b(today|tomorrow|tonight)\\b(?!['\u2019]s)";
   let out = step
     .replace(new RegExp(`${word},? ?\\(?(${near})\\b\\)?`, "gi"), (_all, _w, date) => date)
@@ -193,7 +193,7 @@ export function markPassed(step: string, action: NextAction, now = new Date()): 
     const t = [-1, 0, 1].map((y) => Date.UTC(today.getUTCFullYear() + y, mon, day)).reduce((a, b) => (Math.abs(b - today.getTime()) < Math.abs(a - today.getTime()) ? b : a));
     days.push(t + plus * DAY_MS);
   };
-  const re = new RegExp(`(week of (?:${WEEKDAY})?)?\\b${MONTH} (\\d{1,2})\\b(?:st|nd|rd|th)?(?:\\s*(?:-|\u2013|to|or|and|&)\\s*(\\d{1,2})\\b(?!\\s*(?::|am\\b|pm\\b)))?`, "gi");
+  const re = new RegExp(`(week of (?:${WEEKDAY})?)?\\b${MONTH} (\\d{1,2})(?:st|nd|rd|th)?\\b(?:\\s*(?:-|\u2013|to|or|and|&)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?::|am\\b|pm\\b)))?`, "gi");
   for (const m of step.matchAll(re)) {
     if (HISTORY.test(step.slice(0, m.index))) continue;
     add(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), Number(m[4] && Number(m[4]) > Number(m[3]) && Number(m[4]) <= 31 ? m[4] : m[3]), m[1] ? 6 : 0);
