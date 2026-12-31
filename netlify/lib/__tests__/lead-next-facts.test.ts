@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enforceNoRecord } from "../lead-money";
-import { datedWords, markPassed, readNext, transcript } from "../lead-next";
+import { datedWords, enforceSentPrice, markPassed, readNext, transcript } from "../lead-next";
 import { isPartnerToCustomer } from "../portal-self";
 
 const DEC30 = new Date("2026-12-30T20:00:00Z");
@@ -34,6 +34,20 @@ describe("an opened agreement is not a signed one (2026-12-30)", () => {
     expect(read("quoted", "quoted")).toContain("Agreement price, NOT signed yet, only opened (PandaDoc, before tax): $7,000");
     expect(read("signed", "signed")).toContain("Signed contract price (PandaDoc, before tax): $7,000");
     expect(read("deposit_paid", "quoted")).toContain("Signed contract price");
+  });
+});
+
+describe("an opened agreement already has the price (2026-12-30)", () => {
+  const card = { action: "estimate" as const, next_step: "Visited Nov 3. Send price.", visit_at: null, evidence: null, suggest_stage: null };
+  const lead = { stage: "quoted", raw: { pandadoc_amount: 7000, pandadoc_status: "quoted" } } as never;
+  const opened = msg({ id: "pd", at: "2026-11-04T00:45:00Z", direction: "in", type: "note", source: "pandadoc", body: "Opened the Portal Services Agreement (PandaDoc)" });
+  it("waits on the signature instead of asking for a price", () => {
+    expect(enforceSentPrice(card, lead, [opened])).toMatchObject({ action: "waiting", next_step: "Opened the $7,000 agreement but has not signed." });
+  });
+  it("still asks for a price after a newer message, once signed, or with no agreement", () => {
+    expect(enforceSentPrice(card, lead, [opened, msg({ direction: "in", body: "Can you price the walkway too?" })])).toEqual(card);
+    expect(enforceSentPrice(card, { stage: "signed", raw: { pandadoc_amount: 7000, pandadoc_status: "signed" } } as never, [opened])).toEqual(card);
+    expect(enforceSentPrice(card, { stage: "quoted", raw: {} } as never, [opened])).toEqual(card);
   });
 });
 

@@ -472,6 +472,22 @@ export function enforceWorkDay(
   return { ...parsed, action: "schedule_job", visit_at: null, next_step: clip(parsed.next_step.replace(/\b(?:site )?visit\b/i, (w) => (/^[SV]/.test(w) ? "Work day" : "work day"))) };
 }
 
+/**
+ * An agreement the customer has opened already carries the price, so "send a
+ * price" is wrong while it is the last thing on the lead. The model gave that
+ * answer on some reads and "opened but not signed" on others (2026-12-30).
+ */
+export function enforceSentPrice(
+  parsed: Omit<LeadNext, "based_on" | "at" | "model">,
+  lead: Pick<LeadRow, "stage" | "raw">,
+  entries: CorrespondenceEntry[]
+): Omit<LeadNext, "based_on" | "at" | "model"> {
+  const price = lead.raw?.pandadoc_amount;
+  if (parsed.action !== "estimate" || !unsigned(lead) || typeof price !== "number" || price <= 0) return parsed;
+  if (realEntries(entries).at(-1)?.source !== "pandadoc") return parsed;
+  return { action: "waiting", next_step: `Opened the $${price.toLocaleString("en-US")} agreement but has not signed.`, visit_at: null, evidence: null, suggest_stage: null };
+}
+
 export async function readNext(
   row: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "email" | "raw" | "correspondence">,
   opts: { timeoutMs?: number; now?: Date; onRaw?: (answer: string) => void } = {}
@@ -515,7 +531,7 @@ export async function readNext(
     if (typeof raw === "string") opts.onRaw?.(raw);
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
-    const parsed = read ? enforceMoney(enforceNoRecord(enforceWorkDay(enforceWaiting(read, entries, lead.name), lead), lead), { ...lead, correspondence: entries }, now) : null;
+    const parsed = read ? enforceMoney(enforceNoRecord(enforceWorkDay(enforceSentPrice(enforceWaiting(read, entries, lead.name), lead, entries), lead), lead), { ...lead, correspondence: entries }, now) : null;
     if (!parsed) {
       // The answer is the only clue to a failure, and it holds no secrets.
       console.error("lead-next unusable answer:", String(raw).slice(0, 400));
