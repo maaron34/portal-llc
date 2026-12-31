@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enforceNoRecord } from "../lead-money";
-import { datedWords, markPassed, readNext } from "../lead-next";
+import { datedWords, markPassed, readNext, transcript } from "../lead-next";
 import { isPartnerToCustomer } from "../portal-self";
 
 const DEC30 = new Date("2026-12-30T20:00:00Z");
@@ -9,8 +9,8 @@ const msg = (over: Record<string, unknown>) => ({ id: "m1", at: "2026-12-17T16:0
 describe("no payment on record (2026-12-30)", () => {
   const card = (over = {}) => ({ action: "closed" as const, next_step: "Job complete and paid in full.", visit_at: null, evidence: null, suggest_stage: "completed" as const, ...over }) as Parameters<typeof enforceNoRecord>[0];
   it("refuses paid in full with nothing in QuickBooks", () => {
-    expect(enforceNoRecord(card(), { stage: "quoted", raw: { pandadoc_amount: 7000 } })).toMatchObject({ action: "waiting", next_step: "$7,000 agreement not signed. No payment on record.", suggest_stage: null });
-    expect(enforceNoRecord(card(), { stage: "contacted", raw: {} }).next_step).toBe("No signed agreement. No payment on record.");
+    expect(enforceNoRecord(card(), { stage: "quoted", raw: { pandadoc_amount: 7000, pandadoc_status: "quoted" } })).toMatchObject({ action: "waiting", next_step: "$7,000 agreement not signed. No payment on record.", suggest_stage: null });
+    expect(enforceNoRecord(card(), { stage: "contacted", raw: {} }).next_step).toBe("No payment on record.");
     expect(enforceNoRecord(card({ next_step: "The job is finished." }), { stage: "signed", raw: {} }).action).toBe("schedule_job");
   });
   it("keeps finished work that a message shows, without the payment", () => {
@@ -24,6 +24,15 @@ describe("no payment on record (2026-12-30)", () => {
       [card({ next_step: "Customer hired someone else.", suggest_stage: null }), { stage: "quoted", raw: {} }],
       [card({ action: "waiting", next_step: "Work done in Nov. Wants edge sanding.", suggest_stage: null }), { stage: "signed", raw: {} }],
     ] as const) expect(enforceNoRecord(c, lead as never)).toEqual(c);
+  });
+});
+
+describe("an opened agreement is not a signed one (2026-12-30)", () => {
+  const read = (stage: string, pandadoc_status: string) => transcript({ created_at: "2026-11-01T00:00:00Z", message: null, stage, name: "Sam", raw: { pandadoc_amount: 7000, pandadoc_status } } as never, [], DEC30);
+  it("tells the reader which it is", () => {
+    expect(read("quoted", "quoted")).toContain("Agreement price, NOT signed yet, only opened (PandaDoc, before tax): $7,000");
+    expect(read("signed", "signed")).toContain("Signed contract price (PandaDoc, before tax): $7,000");
+    expect(read("deposit_paid", "quoted")).toContain("Signed contract price");
   });
 });
 
@@ -49,6 +58,8 @@ describe("a passed date says so (2026-12-30)", () => {
     expect(passed("Offered Dec 29th or 31st.")).toBe(false);
     expect(datedWords("Call today (Thu Dec 17th).", [], DEC30)).toBe("Call Thu Dec 17th.");
     expect(passed("Confirm work start for Dec 4.", "schedule_job")).toBe(true);
+    expect(passed("Confirm work start for Dec 4 or reschedule after office reopens Jan 2.", "schedule_job")).toBe(true);
+    expect(passed("Work starts after Jan 2.", "schedule_job")).toBe(false);
   });
   it("leaves days ahead, history, other actions and lines that already say it", () => {
     expect(passed("Work starts Mon Jan 11.", "schedule_job")).toBe(false);

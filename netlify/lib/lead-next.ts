@@ -13,7 +13,7 @@
  */
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
-import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint } from "./lead-money";
+import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
 import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
@@ -195,7 +195,8 @@ export function markPassed(step: string, action: NextAction, now = new Date()): 
   };
   const re = new RegExp(`(week of (?:${WEEKDAY})?)?\\b${MONTH} (\\d{1,2})(?:st|nd|rd|th)?\\b(?:\\s*(?:-|\u2013|to|or|and|&)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?::|am\\b|pm\\b)))?`, "gi");
   for (const m of step.matchAll(re)) {
-    if (HISTORY.test(step.slice(0, m.index))) continue;
+    // "Dec 4, or reschedule after Jan 2": the second date is not the day itself.
+    if (HISTORY.test(step.slice(0, m.index)) || /\b(after|until|before|reopens?)\s+(?:[a-z]+\s+)?$/i.test(step.slice(0, m.index))) continue;
     add(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), Number(m[4] && Number(m[4]) > Number(m[3]) && Number(m[4]) <= 31 ? m[4] : m[3]), m[1] ? 6 : 0);
   }
   if (!days.length || Math.max(...days) >= today.getTime()) return step;
@@ -224,7 +225,9 @@ export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage
   const quoted = (lead.raw?.quoted_estimate as { summary?: unknown } | undefined)?.summary;
   if (typeof quoted === "string") lines.push(`Price Chris quoted: ${quoted}`);
   const contract = lead.raw?.pandadoc_amount;
-  if (typeof contract === "number" && contract > 0) lines.push(`Signed contract price (PandaDoc, before tax): $${contract.toLocaleString("en-US")}`);
+  // "quoted" means the customer only opened the agreement. Called a signed price here, it
+  // became "paid in full" and "Contract signed" on a card (2026-12-30).
+  if (typeof contract === "number" && contract > 0) lines.push(`${unsigned(lead) ? "Agreement price, NOT signed yet, only opened" : "Signed contract price"} (PandaDoc, before tax): $${contract.toLocaleString("en-US")}`);
   // QuickBooks payments, so the model can tell a deposit from payment in full.
   const pays = (lead.raw?.customer as { payments?: { date?: unknown; amount?: unknown }[] } | undefined)?.payments;
   if (Array.isArray(pays) && pays.length) {

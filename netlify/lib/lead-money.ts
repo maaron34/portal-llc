@@ -173,6 +173,11 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; c
   return done ? to("closed", `${got}Nothing owed in QuickBooks.`) : to("collect_payment", `${got}Nothing owed in QuickBooks. If the work is done, send the final invoice.`);
 }
 
+/** PandaDoc shows the agreement sent or opened, not signed, and the lead is not past that stage. */
+export function unsigned(lead: { stage: string; raw?: Raw }): boolean {
+  return ["new", "contacted", "quoted"].includes(lead.stage) && lead.raw?.pandadoc_status !== undefined && lead.raw.pandadoc_status !== "signed";
+}
+
 const SAYS_PAID = /\b(paid in full|fully paid|paid off|(complete|completed|finished|done) and paid)\b/i;
 const SAYS_DONE = /\b(job|work|project|pour)\b[^.]{0,30}\b(complete|completed|finished|done)\b/i;
 
@@ -191,7 +196,7 @@ export function enforceNoRecord(parsed: Parsed, lead: { stage: string; raw?: Raw
   const to = (action: Parsed["action"], next_step: string): Parsed => ({ action, next_step, visit_at: null, evidence: null, suggest_stage: null });
   if (["new", "contacted", "quoted"].includes(lead.stage)) {
     const price = lead.raw?.pandadoc_amount;
-    return to("waiting", `${typeof price === "number" && price > 0 ? `${dollars(price)} agreement not signed.` : "No signed agreement."} No payment on record.`);
+    return to("waiting", `${unsigned(lead) ? `${typeof price === "number" && price > 0 ? `${dollars(price)} agreement` : "Agreement"} not signed. ` : ""}No payment on record.`);
   }
   return to("schedule_job", "No payment in QuickBooks yet. Check where this job stands.");
 }
