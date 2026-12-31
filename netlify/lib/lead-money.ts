@@ -172,3 +172,26 @@ export function enforceMoney(parsed: Parsed, lead: { stage: string; raw?: Raw; c
   const got = m.paid > 0 ? `${dollars(m.paid)} received. ` : "";
   return done ? to("closed", `${got}Nothing owed in QuickBooks.`) : to("collect_payment", `${got}Nothing owed in QuickBooks. If the work is done, send the final invoice.`);
 }
+
+const SAYS_PAID = /\b(paid in full|fully paid|paid off|(complete|completed|finished|done) and paid)\b/i;
+const SAYS_DONE = /\b(job|work|project|pour)\b[^.]{0,30}\b(complete|completed|finished|done)\b/i;
+
+/**
+ * With nothing from QuickBooks on the lead, the card may not say it was paid, nor
+ * that the work is finished unless a message says so. A visit agreed two months
+ * earlier and an unsigned agreement were read as "Job complete and paid in full"
+ * (2026-12-30), and "closed" files the lead under Done. A lead Chris marked
+ * completed or lost himself is left as he set it.
+ */
+export function enforceNoRecord(parsed: Parsed, lead: { stage: string; raw?: Raw }): Parsed {
+  if (moneyPrint(lead.raw) || parsed.suggest_stage === "lost" || lead.stage === "completed" || lead.stage === "lost") return parsed;
+  const shown = parsed.suggest_stage === "completed" && Boolean(parsed.evidence);
+  if (!SAYS_PAID.test(parsed.next_step) && !(SAYS_DONE.test(parsed.next_step) && parsed.action === "closed" && !shown)) return parsed;
+  if (shown) return { ...parsed, action: "collect_payment", next_step: "The work looks finished. No payment in QuickBooks yet.", visit_at: null };
+  const to = (action: Parsed["action"], next_step: string): Parsed => ({ action, next_step, visit_at: null, evidence: null, suggest_stage: null });
+  if (["new", "contacted", "quoted"].includes(lead.stage)) {
+    const price = lead.raw?.pandadoc_amount;
+    return to("waiting", `${typeof price === "number" && price > 0 ? `${dollars(price)} agreement not signed.` : "No signed agreement."} No payment on record.`);
+  }
+  return to("schedule_job", "No payment in QuickBooks yet. Check where this job stands.");
+}

@@ -10,6 +10,7 @@
  *
  * The newest price wins, except when it only repeats one piece of a longer bid
  * ("the $8,000 for the apron covers the curb"): the full bid stands (repeatsPartOf).
+ * "$30,000 instead of $40,000" for one part changes that part only (swapPart).
  *
  * Only Chris's newest words are read: quoted history below a reply is cut, and
  * his standard "send me photos and I can respond with a ballpark" opener has no
@@ -168,7 +169,7 @@ const HAS_FIGURE = /\$\s?\d|\d\s?k\b|\d{1,3}(,\d{3})+|\d\s?(dollars|bucks)\b/i;
 export async function extractQuote(
   text: string,
   opts: { timeoutMs?: number; onRaw?: (answer: string) => void } = {}
-): Promise<(Omit<QuotedEstimate, "source" | "at" | "message_id"> & { pieces?: number[] }) | null | typeof FAILED> {
+): Promise<(Omit<QuotedEstimate, "source" | "at" | "message_id"> & { pieces?: number[]; swap?: Swap }) | null | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
   // No dollar figure at all means no quote; skip the model call. A bare number is
   // a phone, an address or a time ("1030 or 1045" once read as a price range):
@@ -200,11 +201,11 @@ export async function extractQuote(
     opts.onRaw?.(String(raw));
     const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
     if (!match) return FAILED;
-    const answer = JSON.parse(match[0]) as Record<string, unknown>;
+    const answer = withoutReplaced(JSON.parse(match[0]) as Record<string, unknown>, text);
     // The model saw a quote but its figure is not in the message: unread, not
     // "no quote", so an older price is not shown in its place.
     const quote = parseQuote(answer, text);
-    if (quote) return { ...quote, pieces: piecesOnly(answer) };
+    if (quote) return { ...quote, pieces: piecesOnly(answer), swap: swapIn(answer, text) };
     return Array.isArray(answer.prices) && answer.prices.some((x) => (x as { kind?: unknown } | null)?.kind !== "extra") ? FAILED : null;
   } catch (err) {
     console.error("quote-extract threw:", err);
@@ -331,6 +332,68 @@ export function repeatsPartOf(pieces: number[] | undefined, bid: { parts?: numbe
 }
 const CHANGED = /\b(revis(ed?|ion|ing)|updated?|new (bid|price|quote|estimate|total)|remov(e|ed|ing) the|without the|leav(e|ing) out|skip(ping)?|instead|only (do|doing)|just (do|doing))\b/i;
 
+/** One part of an earlier bid priced again: the old price, and what the message prices now. */
+export type Swap = { old: number; now: number[] };
+
+/** The old prices in "$30,000 instead of $40,000" and "down from $40,000". */
+export function replacedIn(text: string): number[] {
+  const re = /\b(?:instead of|rather than|down from|up from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:original|previous|earlier|prior|first)\s+)?(?:(?:price|bid|quote|estimate)\s+(?:of\s+)?)?(\$\s?\d[\d,]*(?:\.\d+)?(?:\s?k\b)?)/gi;
+  return [...text.matchAll(re)].flatMap((m) => [...amountsIn(m[1].replace(/[,.]+$/, ""))].slice(0, 1));
+}
+
+const amountsOf = (p: Record<string, unknown>) => (Array.isArray(p.prices) ? p.prices : []) as { amount?: unknown; to?: unknown; kind?: unknown }[];
+
+/** The model's list without a price the message says is replaced, unless that is all there is. */
+function withoutReplaced(p: Record<string, unknown>, text: string): Record<string, unknown> {
+  const old = replacedIn(text);
+  if (!old.length) return p;
+  const left = amountsOf(p).filter((x) => !old.includes(Number(x?.amount)));
+  return left.some((x) => x?.kind !== "extra") ? { ...p, prices: left } : p;
+}
+
+const DROPS = /\b(remov(e|ed|ing) the|without the|leav(e|ing) out|skip(ping)?|only (do|doing)|just (do|doing)|no longer|cancel(l?ed|l?ing)?)\b/i;
+
+/**
+ * The swap a message makes, or undefined. Not when it prices two things again,
+ * gives a total for the whole job, or drops part of the work: then its own price
+ * stands.
+ */
+export function swapIn(p: Record<string, unknown>, text: string): Swap | undefined {
+  const old = [...new Set(replacedIn(text))];
+  const main = amountsOf(p).filter((x) => x?.kind !== "extra");
+  if (old.length !== 1 || DROPS.test(text) || main.some((x) => x.kind === "total")) return undefined;
+  return { old: old[0], now: main.flatMap((x) => [x.amount, x.to]).filter((n): n is number => typeof n === "number") };
+}
+
+/**
+ * The bid with one part's price swapped. A patio priced again at $30,000 "instead
+ * of $40,000" took the place of a whole bid that also had a driveway (2026-12-30).
+ * Null when the old price is not exactly one part of the bid, or the message
+ * prices the other parts too.
+ */
+export function swapPart<T extends Pick<QuotedEstimate, "low" | "high">>(q: T, swap: Swap, bid: { parts?: number[]; low: number }): (T & Pick<QuotedEstimate, "low" | "high" | "parts" | "summary" | "quote">) | null {
+  const parts = bid.parts;
+  if (!parts || parts.filter((n) => n === swap.old).length !== 1) return null;
+  const others = parts.filter((n) => n !== swap.old);
+  if (swap.now.some((n) => others.includes(n))) return null;
+  // The bid's own total can carry a discount, so the change is applied to it.
+  const rest = bid.low - swap.old;
+  if (rest <= 0) return null;
+  const low = rest + q.low;
+  const high = q.high != null ? rest + q.high : null;
+  const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+  const now = high == null ? parts.map((n) => (n === swap.old ? q.low : n)) : undefined;
+  return {
+    ...q,
+    low,
+    high,
+    parts: now,
+    summary: high != null ? `${money(low)}-${money(high)}` : `${money(low)} for ${parts.length} parts (${now!.map(money).join(" + ")})`,
+    // One part's sentence would not explain the total.
+    quote: "",
+  };
+}
+
 /** A message time as a number: emails carry a "-06:00" offset and texts a "Z", so the strings do not sort. No date sorts last. */
 export const when = (at: string | undefined): number => Date.parse(at || "") || 0;
 
@@ -362,8 +425,10 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
   // An unreadable date stays empty: quote-extract then saves it only when the
   // lead has no price yet, so it never outranks a dated one.
   const saved = ({ e, at }: Candidate, q: Exclude<Awaited<ReturnType<typeof extractQuote>>, null | typeof FAILED>): QuotedEstimate => {
-    const quote: QuotedEstimate & { pieces?: number[] } = { ...q, source: e.type === "text" ? "text" : "email", at, message_id: e.id };
+    const quote: QuotedEstimate & { pieces?: number[]; swap?: Swap } = { ...q, source: e.type === "text" ? "text" : "email", at, message_id: e.id };
     delete quote.pieces;
+    delete quote.swap;
+    if (!quote.parts) delete quote.parts;
     return quote;
   };
   // The price that stands as of candidates[from]: its own, or the full bid it repeats
@@ -380,9 +445,16 @@ export async function latestQuote(entries: CorrespondenceEntry[], opts: { onRaw?
       // stand in for a newer one nobody has read yet.
       if (q === FAILED) return FAILED;
       if (!q) continue;
+      const older = candidates.slice(i + 1);
+      if (q.swap && older.some((o) => amountsIn(o.words).has(q.swap!.old))) {
+        const bid = await standing(i + 1);
+        if (bid === FAILED) return FAILED;
+        const whole = bid && swapPart(q, q.swap, bid);
+        return saved(candidates[i], whole || q);
+      }
       // Look back only when an older message has one of these figures in it, and never
       // from a message that says the bid changed.
-      if (q.pieces && !CHANGED.test(candidates[i].words) && candidates.slice(i + 1).some((o) => q.pieces!.some((n) => amountsIn(o.words).has(n)))) {
+      if (q.pieces && !CHANGED.test(candidates[i].words) && older.some((o) => q.pieces!.some((n) => amountsIn(o.words).has(n)))) {
         const bid = await standing(i + 1);
         if (bid === FAILED) return FAILED;
         if (bid && repeatsPartOf(q.pieces, bid)) return bid;
