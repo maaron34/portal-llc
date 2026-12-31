@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { CheckCircle, Phone, Star } from "lucide-react";
 import SEO from "../components/SEO";
 import ContactBar from "../components/ContactBar";
+import GeneratorHero from "../components/GeneratorHero";
 import { BUSINESS } from "../data/content";
 import {
   LANDING_PAGES,
@@ -16,6 +17,7 @@ import { attributionAnalytics, attributionPayload } from "../lib/attribution";
 import { submitLead } from "../lib/lead-capture";
 import { funnel } from "../lib/funnel";
 import { ESTIMATE_FORM_ID, ESTIMATE_HEADING_ID, goToEstimateForm } from "../lib/estimate-form";
+import { usePageVersion } from "../lib/page-test";
 import PhotoUpload from "../components/PhotoUpload";
 import NotFound from "./NotFound";
 import { FORM_VERSION, HEARD_ABOUT_OPTIONS, SELECT_ARROW_CLASS, fullAddress, isUsPhone } from "../lib/lead-fields";
@@ -467,6 +469,7 @@ export default function LandingPage() {
   const doneHeading = useRef<HTMLHeadingElement>(null);
   const page = slug ? LANDING_PAGES[slug] : null;
   const pageSlug = page?.slug;
+  const version = usePageVersion(pageSlug);
 
   // Count the form coming on screen, once per visit to the page.
   useEffect(() => {
@@ -591,7 +594,7 @@ export default function LandingPage() {
                 </span>
               </p>
               <p className="text-lg text-portal-gray mb-6 max-w-xl">{page.subheadline}</p>
-              <HeroPhotos page={page} />
+              {version === "generator" ? <GeneratorHero page={page.slug} /> : <HeroPhotos page={page} />}
             </div>
 
             <div

@@ -140,6 +140,12 @@ export function getAttribution(): Attribution {
   return readSession() ?? readFromUrl();
 }
 
+/** Did a paid ad bring this visitor, now or in the last 90 days? Safe to ask before captureAttribution has run. */
+export function isAdVisit(): boolean {
+  if (typeof window === "undefined") return false;
+  return isPaidClick(readFromUrl()) || isPaidClick(getAttribution());
+}
+
 /** Human-readable source for the CRM row and Chris's lead email. */
 export function leadSourceSummary(attr: Attribution): string {
   return classifyLeadSource(attr);
