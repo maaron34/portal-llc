@@ -189,9 +189,14 @@ async function findLeadByExtraContact(secret: string, phone: string, email: stri
     if (!res.ok) return null;
     const hit = leadByExtraContact((await res.json()) as ExistingLead[], phone, email);
     if (!hit || !email || (hit.email || "").trim().toLowerCase() === email.toLowerCase()) return hit;
-    // dedupe_key is the lead's own email in lower case (see the insert below).
-    const own = await fetch(`${SUPABASE_URL}/rest/v1/leads?dedupe_key=eq.${encodeURIComponent(email.toLowerCase())}&select=id&limit=1`, { headers });
-    return own.ok && ((await own.json()) as unknown[]).length ? null : hit;
+    // Their own lead has the email in either column: one that began with a phone keeps the phone as its dedupe_key.
+    const mine = email.toLowerCase();
+    const or = encodeURIComponent(`(dedupe_key.eq."${mine}",email.ilike."${mine}")`);
+    const own = await fetch(`${SUPABASE_URL}/rest/v1/leads?or=${or}&select=id,email,dedupe_key&limit=20`, { headers });
+    // Unsure whose it is: leave it a lead of its own, which can still be merged.
+    if (!own.ok) return null;
+    const rows = (await own.json()) as { id: string; email: string | null; dedupe_key: string | null }[];
+    return rows.some((r) => r.id !== hit.id && ((r.email || "").trim().toLowerCase() === mine || r.dedupe_key === mine)) ? null : hit;
   } catch {
     return null;
   }

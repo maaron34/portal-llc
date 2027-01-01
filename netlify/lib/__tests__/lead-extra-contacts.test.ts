@@ -39,7 +39,7 @@ describe("new mail from a saved contact", () => {
     vi.stubGlobal("fetch", async (u: string, init?: { method?: string }) => {
       calls.push(`${init?.method ?? "GET"} ${u}`);
       if (u.includes("raw->merged_contacts=not.is.null")) return Response.json([{ ...row({}), address: null, message: "Wall" }]);
-      if (u.includes("dedupe_key=eq.")) return Response.json(owner);
+      if (decodeURIComponent(u).includes("dedupe_key.eq.")) return Response.json(owner);
       if (init?.method === "POST" && u.endsWith("/rest/v1/leads")) return Response.json([{ id: "new" }]);
       return Response.json({});
     });
@@ -52,7 +52,9 @@ describe("new mail from a saved contact", () => {
     expect(calls.some((c) => c.startsWith("POST") && c.endsWith("/rest/v1/leads"))).toBe(false);
   });
   it("goes to their own lead first when they have one, and a stranger still gets a new lead", async () => {
-    expect((await send("bo@x.test", [{ id: "own" }])).body).toMatchObject({ id: "new" });
+    expect((await send("bo@x.test", [{ id: "own", email: "Bo@x.test", dedupe_key: "+12065550199" }])).body).toMatchObject({ id: "new" });
+    // A wildcard hit on somebody else's address is not their own lead.
+    expect((await send("bo@x.test", [{ id: "other", email: "bob@x.test", dedupe_key: "bob@x.test" }])).body).toMatchObject({ id: "a", merged: true });
     expect((await send("zed@x.test")).body).toMatchObject({ id: "new" });
   });
 });

@@ -165,13 +165,14 @@ const CALL = /\b(?:i['\u2019]?ll|i will|i['\u2019]?m going to|i can|we['\u2019]l
 // "Send a time and I'll call you" waits on the customer.
 const DEPENDS = /\b(if|once|when|after|as soon as|unless|let me know|send me|what time)\b/i;
 
+const NO_CALL = /\bno need (?:to|for a) call\b|\b(?:don['\u2019]?t|do not) (?:need to )?call\b|\b(?:cancel|skip|instead of) (?:the|our|a) call\b|\b(?:email|text) (?:me )?instead\b/i;
 const ASKS_WHEN = /\b(?:what|which) (?:time|day)|\bwhen (?:are|is|would|works)\b|\b(?:does|do|would) (?:that|this|any|either)\b[^.!?]{0,30}\bwork\b|\blet me know (?:what|when|which|a (?:good )?time|if (?:that|this))/i;
 
 /** Chris's newest written message promises a call and no call is on record since. */
 export function promisedCall(real: CorrespondenceEntry[]): { words: string; at: string } | null {
   const i = real.map((e) => e.direction).lastIndexOf("out");
   const last = real[i];
-  if (!last || !written(last) || real.slice(i + 1).some((e) => e.type === "call")) return null;
+  if (!last || !written(last) || real.slice(i + 1).some((e) => e.type === "call" || NO_CALL.test(ownWords(e.body || "")))) return null;
   const words = ownWords(last.body || "");
   // Portal's missed-call text, saved before automatic texts were labelled.
   if (/sorry i missed your call/i.test(words)) return null;
@@ -192,7 +193,7 @@ const CUSTOMER_NO = new RegExp(
     "\\bnot interested\\b",
     `\\b(?:found|hired|chose|chosen|selected|picked|went with|going with|gone with|go with) ${OTHER_CREW}\\b`,
     "\\bdifferent direction\\b",
-    "\\bdecided (?:not to|against)\\b",
+    "\\bdecided (?:not to (?:proceed|move|go|do|hire|pursue|continue|build|have)|against (?:it|this|doing|having|moving|going|hiring|the (?:project|job|work)))\\b",
     "\\bno longer (?:need|looking|interested|want|require|planning)",
     "\\bwithdraw(?:ing|n)?\\b",
     "\\bcancel(?:l?ed|l?ing)?\\b(?![^.!?]*\\b(?:visit|appointment|meeting|call|walk-?through|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b)",
@@ -209,7 +210,7 @@ const CUSTOMER_NO = new RegExp(
 const NOT_A_NO = /\b(?:until|unless|before)\b|\?$/i;
 const CHRIS_NO = new RegExp(
   [
-    "\\b(?:don['\u2019]?t|do not|only) (?:do|serve|service|work|take|offer)\\b",
+    "\\b(?:don['\u2019]?t|do not) (?:do|serve|service|work|take|offer)\\b",
     "\\boutside (?:of )?(?:the|our|my)\\b[^.!?]{0,30}\\b(?:area|scope)\\b",
     "\\bnot (?:a|the) (?:good|right|great|best)?\\s*(?:fit|crew|company|contractor)\\b",
     "\\b(?:not|won['\u2019]?t|unable|can['\u2019]?t|cannot|can not)\\b[^.!?]{0,25}\\b(?:able to (?:help|take|do|bid|provide|offer)|take (?:on|this)|help (?:with|you)|bid|do this (?:job|project|work|one))\\b",
@@ -233,7 +234,7 @@ export function saidNo(real: CorrespondenceEntry[]): boolean {
 export function signedOff(real: CorrespondenceEntry[]): boolean {
   const last = real.at(-1);
   const w = last && last.direction === "in" && written(last) ? ownWords(last.body || "").trim() : "";
-  if (/\b(lawyers?|attorneys?)\b/i.test(w)) return w.length < 160;
+  if (/\b(lawyers?|attorneys?)\b/i.test(w)) return w.length < 160 && !/\?|\b(?:can|could|would) you\b/i.test(w);
   if (/\b(?:please|send (?:me|us|over|the)|(?:can|could|would) you|call (?:me|us)|waiting (?:for|on))\b/i.test(w)) return false;
   return Boolean(w) && w.length < 160 && !w.includes("?") && /\b(thanks|thank you|cheers|appreciate)\b/i.test(w);
 }
@@ -246,13 +247,14 @@ const WANTS_PRICE = /\b(?:interested in|looking for|looking to get|need|want|wou
 export function priceAsked(real: CorrespondenceEntry[], partner: string | null): CorrespondenceEntry | null {
   const last = real.at(-1);
   if (!last || last.direction !== "in" || !written(last) || isToPartner(last.body, partner)) return null;
-  return sentences(ownWords(last.body || "").replace(/\s+/g, " ")).some((s) => WANTS_PRICE.test(s)) ? last : null;
+  return sentences(ownWords(last.body || "").replace(/\s+/g, " ")).some((s) => WANTS_PRICE.test(s) && !/\b(?:not|no longer|no need)\b|n['\u2019]t\b/i.test(s)) ? last : null;
 }
 
 /** The step says a permit came through and no message does. */
 export function unsaidPermit(step: string, real: CorrespondenceEntry[]): boolean {
   const through = /\bpermits?\b[^.;]{0,25}\b(?:approved|issued|granted|in hand)\b|\b(?:approved|issued|granted)\b[^.;]{0,15}\bpermits?\b/i;
-  return through.test(step) && !real.some((e) => through.test(ownWords(e.body || "").replace(/\s+/g, " ")));
+  const open = /\b(?:not|yet|once|when|until|if|after|pending|waiting|hope|hoping|should|will)\b|n['\u2019]t\b|\?$/i;
+  return through.test(step) && !real.some((e) => sentences(ownWords(e.body || "").replace(/\s+/g, " ")).some((s) => through.test(s) && !open.test(s)));
 }
 
 /** Every month-and-day in a text, one way: "September 18", "Sep 18" and "9/18" are all "sep 18". */

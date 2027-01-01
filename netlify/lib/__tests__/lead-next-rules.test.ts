@@ -220,5 +220,16 @@ describe("gaps the review found (2027-01-01)", () => {
     expect(unsaidPermit("Permit approved. Confirm the work date.", [m({ body: "Good news, the permit was issued today." })])).toBe(false);
     expect(unsaidPermit("Apply for the permit.", [])).toBe(false);
   });
+  it("holds on the second review's cases", () => {
+    for (const body of ["We decided not to use pavers. Please quote concrete instead.", "We decided against pavers."]) expect(saidNo([m({ body })]), body).toBe(false);
+    for (const body of ["We decided not to do the project.", "We decided against it.", "We decided not to move forward."]) expect(saidNo([m({ body })]), body).toBe(true);
+    expect(saidNo([m({ direction: "out", body: "We only do concrete, so this driveway is a good fit." })])).toBe(false);
+    for (const body of ["The permit has not been approved yet.", "Once the permit is approved we can start."]) expect(unsaidPermit("Permit approved. Confirm the work date.", [m({ body })]), body).toBe(true);
+    expect(signedOff([m({ body: "Can you send the agreement to my attorney for review?" })])).toBe(false);
+    expect(signedOff([m({ body: "You will hear from my lawyer." })])).toBe(true);
+    expect(priceAsked([m({ body: "We do not need another estimate. We will review yours this weekend." })], null)).toBeNull();
+    const call = m({ at: "2026-12-30T20:00:00Z", direction: "out", body: "I'll call you at noon tomorrow." });
+    expect(promisedCall([call, m({ body: "No need to call tomorrow. I will email the measurements next week." })])).toBeNull();
+    expect(promisedCall([call, m({ body: "Great, talk then." })])).not.toBeNull();
+  });
 });
-
