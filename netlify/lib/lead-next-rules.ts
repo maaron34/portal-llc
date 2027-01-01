@@ -1,0 +1,211 @@
+/**
+ * What the card reader has to be told, or held to, in code. The model was told
+ * most of this in its prompt and still got it wrong, and each sentence added to
+ * the prompt changed cards that were right (2026-12-27). So the facts go in with
+ * the thread, and an answer that breaks a rule is sent back once with the reason
+ * (lead-next.ts), then replaced by the fixed card here.
+ *
+ * Pure functions: no network, no database.
+ */
+
+import type { CorrespondenceEntry, LeadRow } from "./lead-db";
+import { ownWords } from "./lead-identity";
+import { isPartnerEmail, isPortalEmail } from "./portal-self";
+
+const time = (iso: string) => new Date(iso).getTime();
+const day = (t: number | string) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+const written = (e: CorrespondenceEntry) => e.type !== "call" && e.type !== "note";
+const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+
+// ---------------------------------------------------------------- photos
+
+export type Arrival = { at: number; kind: "photo" | "file"; name?: string };
+
+/**
+ * When a stored photo or file reached us. Nothing saves that date, but the stored
+ * name starts with the message it came in: a Gmail id (its first 11 hex digits are
+ * the time in milliseconds), a text message's id, or a plain time. Failing those,
+ * the time the link was signed, which is when it was stored.
+ */
+function arrivedAt(path: string, url: string, entries: CorrespondenceEntry[]): number | null {
+  const file = path.split("/").slice(1).join("/").replace(/^files\//, "");
+  const ok = (t: number) => t > Date.UTC(2020, 0, 1) && t < Date.UTC(2100, 0, 1);
+  const gmail = file.match(/^(1[0-9a-f]{10})[0-9a-f]{5}-/)?.[1];
+  if (gmail && ok(parseInt(gmail, 16))) return parseInt(gmail, 16);
+  const text = file.match(/^(AC[0-9a-f]{32})/)?.[1];
+  const entry = text && entries.find((e) => e.id === text);
+  if (entry && Number.isFinite(time(entry.at))) return time(entry.at);
+  const ms = file.match(/^(\d{13})-/)?.[1];
+  if (ms && ok(Number(ms))) return Number(ms);
+  try {
+    const claims = JSON.parse(Buffer.from(url.split("token=")[1].split(".")[1], "base64url").toString("utf8")) as { iat?: unknown };
+    if (typeof claims.iat === "number" && ok(claims.iat * 1000)) return claims.iat * 1000;
+  } catch {
+    /* no readable link */
+  }
+  return null;
+}
+
+/** Every photo and file the customer sent, oldest first, as of `now`. */
+export function arrivals(lead: Pick<LeadRow, "photos" | "raw">, entries: CorrespondenceEntry[], now = new Date()): Arrival[] {
+  const out: Arrival[] = [];
+  for (const url of Array.isArray(lead.photos) ? lead.photos : []) {
+    const path = typeof url === "string" ? url.match(/lead-photos\/([^?]+)/)?.[1] : undefined;
+    const at = path ? arrivedAt(path, url, entries) : null;
+    if (at) out.push({ at, kind: "photo" });
+  }
+  const files = (Array.isArray(lead.raw?.files) ? lead.raw.files : []) as { path?: unknown; url?: unknown; name?: unknown; from?: unknown; added_at?: unknown }[];
+  for (const f of files) {
+    const from = typeof f?.from === "string" ? f.from : "";
+    if (!f || isPortalEmail(from) || isPartnerEmail(from)) continue;
+    const at = (typeof f.path === "string" ? arrivedAt(f.path, String(f.url ?? ""), entries) : null) ?? (typeof f.added_at === "string" ? time(f.added_at) : NaN);
+    if (Number.isFinite(at)) out.push({ at, kind: "file", name: typeof f.name === "string" ? f.name : undefined });
+  }
+  return out.filter((a) => a.at <= now.getTime()).sort((a, b) => a.at - b.at);
+}
+
+/** One line for the thread the model reads; empty when nothing was sent. */
+export function arrivalsLine(list: Arrival[]): string {
+  if (!list.length) return "";
+  const days = new Map<string, number>();
+  for (const a of list.filter((x) => x.kind === "photo")) days.set(day(a.at), (days.get(day(a.at)) ?? 0) + 1);
+  const parts = [...days].map(([d, n]) => `${n} photo${n === 1 ? "" : "s"} on ${d}`);
+  for (const f of list.filter((x) => x.kind === "file").slice(-5)) parts.push(`file "${(f.name || "document").slice(0, 80)}" on ${day(f.at)}`);
+  return `Already received from the customer: ${parts.slice(-8).join("; ")}`;
+}
+
+const PHOTO = /\b(photos?|pictures?|pics?|images?)\b/i;
+const ASKS_PHOTO = /\b(send|share|text|email|provide|forward|attach|get|see|need|have|sending|sharing)\b[^.!?]{0,90}\b(photos?|pictures?|pics?|images?)\b/i;
+// A later ask for others: "a few more photos", "a photo of the gate", "close-ups".
+const OTHER_PHOTOS = /\b(more|another|additional|other|different|extra|also|close-?ups?|overview|overall|of (the|your|that|this|each))\b/i;
+const asksPhotos = (e: CorrespondenceEntry) => sentences(ownWords(e.body || "")).filter((s) => ASKS_PHOTO.test(s));
+
+/**
+ * The photos Chris asked for (or the customer promised) are here, and nothing
+ * Chris wrote since deals with them. He has asked again for a PDF he already had.
+ * Null when they are not, or when his later message asks for different ones.
+ */
+export function photosIn(real: CorrespondenceEntry[], list: Arrival[]): { at: number; what: string } | null {
+  const ask = real.find((e) => written(e) && asksPhotos(e).length);
+  if (!ask) return null;
+  const since = time(ask.at) + 2 * 60_000;
+  const got = list.filter((a) => a.at > since && (a.kind === "photo" || real.some((e) => e.direction === "in" && Math.abs(time(e.at) - a.at) < 2 * 86_400_000 && PHOTO.test(ownWords(e.body || "")))));
+  const last = got.at(-1);
+  if (!last) return null;
+  for (const e of real) {
+    if (e.direction !== "out" || time(e.at) <= last.at) continue;
+    const asks = written(e) ? asksPhotos(e) : [];
+    if (!asks.length || asks.some((s) => OTHER_PHOTOS.test(s))) return null;
+  }
+  const n = got.filter((a) => a.kind === "photo").length;
+  return { at: last.at, what: n ? `${n} photo${n === 1 ? "" : "s"}` : "file with photos" };
+}
+
+/** Chris's newest word only asks for photos he already has, so he still owes the answer. */
+export function askedAgain(real: CorrespondenceEntry[], list: Arrival[]): boolean {
+  const last = real.at(-1);
+  return Boolean(last && last.direction === "out" && written(last) && photosIn(real, list) && asksPhotos(last).length);
+}
+
+// --------------------------------------------------------------- partner
+
+/** The outside partner (portal-self.ts) in this thread, by the first name on their email. */
+export function partnerName(entries: CorrespondenceEntry[]): string | null {
+  for (const e of entries) {
+    for (const m of (e.body || "").matchAll(/\b([A-Z][a-z][\w'\u2019-]*)(?: +[A-Z][\w'\u2019.-]*)* *<([^>\s]+@[^>\s]+)>/g)) if (isPartnerEmail(m[2])) return m[1];
+  }
+  return null;
+}
+
+/**
+ * A customer's email to the partner that only reached us as a copy: it answers the
+ * partner's email, or names them in the greeting. One that greets Chris too is his.
+ */
+export function isToPartner(body: string | null | undefined, partner: string | null): boolean {
+  if (!partner || !body) return false;
+  const words = ownWords(body).replace(/\r/g, "").replace(/([^\n])\n(?!\n)/g, "$1 ");
+  const hail = (name: string) => new RegExp(`(?:^|[.!?]\\s+|\\n\\s*|\\b(?:hi|hello|hey|dear|thanks|thank you|morning|afternoon|evening)[, ]+(?:[a-z]+ and )?)${name.replace(/[^\w]/g, ".")}\\s*(?:[,.!:\\n-]|and\\b|$)`, "i");
+  if (hail("chris").test(words)) return false;
+  if (hail(partner).test(words)) return true;
+  const author = body.replace(/^[\s>]+/gm, "").match(/^On\s[^<]{4,200}<([^>\s]+@[^>\s]+)>\s*wrote:|^\*?From:\*?\s[^<\n]*<([^>\s]+@[^>\s]+)>/im);
+  return Boolean(author && isPartnerEmail(author[1] || author[2]));
+}
+
+/** The request text without the later emails, folded in on a merge, that were written to the partner. */
+export function withoutPartnerMail(message: string | null, partner: string | null): string | null {
+  if (!message || !partner) return message;
+  return message.split(/(?=\n\n--- \d{4}-\d{2}-\d{2}, via [^\n]+ ---\n)/).filter((p, i) => i === 0 || !isToPartner(p.replace(/^\n\n---[^\n]*---\n/, ""), partner)).join("");
+}
+
+const flat = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** The words a visit rests on were written to the partner, and nowhere else. */
+export function saidToPartner(evidence: string | null, real: CorrespondenceEntry[], partner: string | null): boolean {
+  if (!evidence || !partner) return false;
+  const holds = real.filter((e) => flat(ownWords(e.body || "")).includes(flat(evidence)));
+  return holds.length > 0 && holds.every((e) => e.direction === "in" && isToPartner(e.body, partner));
+}
+
+// ------------------------------------------------------------------ call
+
+const CALL = /\b(?:i['\u2019]?ll|i will|i['\u2019]?m going to|i can|we['\u2019]ll|we will|let me)\s+(?:(?:try|be sure|plan)\s+to\s+)?(?:give you (?:a|another) (?:quick )?(?:call|ring)|(?:call|phone|ring)\s+(?:you|back|him|her|them|tomorrow|today|tonight|at|on|around)\b)/i;
+// "Send a time and I'll call you" waits on the customer.
+const DEPENDS = /\b(if|once|when|after|as soon as|unless|let me know|send me|what time)\b/i;
+
+/** Chris's newest written message promises a call and no call is on record since. */
+export function promisedCall(real: CorrespondenceEntry[]): { words: string; at: string } | null {
+  const i = real.map((e) => e.direction).lastIndexOf("out");
+  const last = real[i];
+  if (!last || !written(last) || real.slice(i + 1).some((e) => e.type === "call")) return null;
+  const words = ownWords(last.body || "");
+  // Portal's missed-call text, saved before automatic texts were labelled.
+  if (/sorry i missed your call/i.test(words)) return null;
+  const s = sentences(words).find((x) => CALL.test(x) && !DEPENDS.test(x));
+  return s ? { words: s.slice(0, 160), at: last.at } : null;
+}
+
+// ------------------------------------------------------------------ lost
+
+const CUSTOMER_NO = new RegExp(
+  [
+    "\\bnot (?:going to |be |gonna )?(?:proceed|mov(?:e|ing) forward|go(?:ing)? (?:forward|ahead)|interested)",
+    "\\bwon['\u2019]?t be (?:proceeding|moving|going|needing)",
+    "\\b(?:found|hired|chose|chosen|selected|picked) (?:a|an|another|someone|somebody|other|different)\\b",
+    "\\b(?:went|going|gone|go|decided to go) with (?:a|an|another|someone|other|different)\\b",
+    "\\bdifferent (?:direction|contractor|company)\\b",
+    "\\bdecided (?:not to|against)\\b",
+    "\\bno longer (?:need|looking|interested|want|require|planning)",
+    "\\b(?:withdraw(?:ing|n)?|cancel(?:l?ed|l?ing)?)\\b",
+    "\\b(?:going to|gonna|have to|we['\u2019]?ll|i['\u2019]?ll|will) pass\\b",
+    "\\b(?:out of|over|above|beyond|outside) (?:of )?(?:my|our|the)? ?budget\\b",
+    "\\b(?:cost prohibitive|too expensive|can['\u2019]?t afford|not in (?:my|our|the) budget)\\b",
+    "\\bkeep you in mind\\b",
+    "\\b(?:don['\u2019]?t|do not) (?:need|want) (?:the|this|it|you|a|any)\\b",
+    "\\bno,? thank",
+  ].join("|"),
+  "i"
+);
+const CHRIS_NO = new RegExp(
+  [
+    "\\b(?:don['\u2019]?t|do not|only) (?:do|serve|service|work|take|offer)\\b",
+    "\\boutside (?:of )?(?:the|our|my)\\b[^.!?]{0,30}\\b(?:area|scope)\\b",
+    "\\bnot (?:a|the) (?:good|right|great|best)?\\s*(?:fit|crew|company|contractor)\\b",
+    "\\b(?:not|won['\u2019]?t|unable|can['\u2019]?t|cannot|can not)\\b[^.!?]{0,25}\\b(?:able to|take (?:on|this)|help (?:with|you)|bid|do this)\\b",
+    "\\b(?:have to|going to|need to|will|must) (?:pass|decline)\\b",
+  ].join("|"),
+  "i"
+);
+
+/** Someone said no in so many words: the customer turned the job down, or Chris did. */
+export function saidNo(real: CorrespondenceEntry[]): boolean {
+  return real.some((e) => written(e) && (e.direction === "in" ? CUSTOMER_NO : CHRIS_NO).test(ownWords(e.body || "").replace(/\s+/g, " ")));
+}
+
+/** The customer ended it politely ("Appreciate the input! Cheers") or with a threat: nothing to answer, but not a no. */
+export function signedOff(real: CorrespondenceEntry[]): boolean {
+  const last = real.at(-1);
+  const w = last && last.direction === "in" && written(last) ? ownWords(last.body || "").trim() : "";
+  return Boolean(w) && w.length < 160 && !w.includes("?") && /\b(thanks|thank you|cheers|appreciate|lawyers?|attorneys?)\b/i.test(w);
+}
+
+export { day as shortSeattleDay };

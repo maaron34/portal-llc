@@ -189,8 +189,37 @@ export type MatchRow = {
   channel: string;
   stage: string;
   created_at: string;
-  raw?: { junk?: unknown } | null;
+  raw?: { junk?: unknown; merged_contacts?: unknown } | null;
 };
+
+/**
+ * The other people on a lead (a spouse, a partner), saved in raw.merged_contacts when
+ * two records were joined. Only the lead's own phone and email were matched, so the
+ * spouse's next email started a second lead for the same job (2026-12-31).
+ */
+export function extraContacts(raw: { merged_contacts?: unknown } | null | undefined): { phones: string[]; emails: string[] } {
+  const list = (Array.isArray(raw?.merged_contacts) ? raw.merged_contacts : []) as { phone?: unknown; email?: unknown }[];
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return {
+    phones: list.map((c) => digits10(str(c?.phone))).filter((p) => p && !isPortalPhone(p)),
+    emails: list.map((c) => (validEmail(str(c?.email)) || "").toLowerCase()).filter((e) => e && !isPortalEmail(e)),
+  };
+}
+
+/**
+ * The one lead that lists this phone or email as an extra contact. Two leads listing
+ * it (a builder on two jobs) is a guess, so that is no match.
+ */
+export function leadByExtraContact<T extends { raw: { junk?: unknown; merged_contacts?: unknown } | null }>(rows: T[], phone: string, email: string): T | null {
+  const p = digits10(phone);
+  const e = (validEmail(email) || "").toLowerCase();
+  const hits = rows.filter((r) => {
+    if (r.raw?.junk) return false;
+    const c = extraContacts(r.raw);
+    return Boolean((p && c.phones.includes(p)) || (e && c.emails.includes(e)));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
 
 const SELECT = "id,name,phone,email,channel,stage,created_at,raw";
 
@@ -235,6 +264,7 @@ export function findMatch(lead: MatchRow, rows: MatchRow[], typedPhones: string[
   // A lead that is really Chris (a forward from his own address) matches nothing,
   // and Portal's own phone, email and name never link two customers.
   if (isPortalLead(lead)) return null;
+  const listed = leadByExtraContact(rows.map((r) => ({ ...r, raw: r.raw ?? null, row: r })), phone, email)?.row;
 
   for (const r of rows) {
     if (isPortalLead(r)) continue;
@@ -254,6 +284,10 @@ export function findMatch(lead: MatchRow, rows: MatchRow[], typedPhones: string[
     }
     if (email && rEmail && email === rEmail) {
       consider({ verdict: "sure", other: r, reason: "same email address" });
+      continue;
+    }
+    if (listed === r) {
+      consider({ verdict: "sure", other: r, reason: "saved as another contact on this lead" });
       continue;
     }
     if (fullName && rName === fullName) {

@@ -14,6 +14,7 @@
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
 import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, withoutPartnerMail, type Arrival } from "./lead-next-rules";
 import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
@@ -217,7 +218,7 @@ export function ownThread<T extends Pick<LeadRow, "email" | "name" | "message">>
 }
 
 /** The thread as the model reads it: oldest first, newest words only, dated in Seattle time. */
-export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw">, entries: CorrespondenceEntry[], now = new Date()): string {
+export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "raw">, entries: CorrespondenceEntry[], now = new Date(), got: Arrival[] = [], partner: string | null = null): string {
   const lines: string[] = [];
   lines.push(`Today: ${seattle(now.toISOString())} (Seattle time)`);
   lines.push(calendarLine(now));
@@ -248,11 +249,14 @@ export function transcript(lead: Pick<LeadRow, "created_at" | "message" | "stage
     const m = lead.message.replace(/\s+/g, " ").trim();
     lines.push(`Request from the form: ${m.length > 900 ? `${m.slice(0, 300)} ... ${m.slice(-600)}` : m}`);
   }
+  // The reader gets words only, so it waited on photos the customer had already sent (2026-12-31).
+  const received = arrivalsLine(got);
+  if (received) lines.push(received);
   lines.push("");
   const recent = realEntries(entries).slice(-MAX_MESSAGES);
   if (!recent.length) lines.push("(No messages yet.)");
   for (const e of recent) {
-    const who = e.direction === "out" ? "Chris" : "Customer";
+    const who = e.direction === "out" ? "Chris" : e.type === "email" && isToPartner(e.body, partner) ? `Customer to ${partner}, an outside engineer, not to Chris` : "Customer";
     const kind = e.type === "call" ? "call" : e.type === "voicemail" ? "voicemail" : e.type === "note" ? "note" : e.type;
     const words = e.type === "call" ? e.body : ownWords(e.body || "").replace(/\s+/g, " ").slice(0, 700);
     lines.push(`[${seattle(e.at)}${dateNote(words || "", e.at)}] ${who} (${kind}): ${words || "(no text)"}`);
@@ -435,9 +439,12 @@ const OWED_BY_CHRIS: NextAction[] = ["reply", "estimate", "call_back"];
 export function enforceWaiting(
   parsed: Omit<LeadNext, "based_on" | "at" | "model">,
   entries: CorrespondenceEntry[],
-  name: string | null | undefined
+  name: string | null | undefined,
+  got: Arrival[] = []
 ): Omit<LeadNext, "based_on" | "at" | "model"> {
   if (!OWED_BY_CHRIS.includes(parsed.action)) return parsed;
+  // Asking again for photos he already has answers nothing: the price is still his to send.
+  if (askedAgain(realEntries(entries), got)) return parsed;
   const last = realEntries(entries).at(-1);
   if (!last || last.direction !== "out" || last.type === "call" || last.type === "note") return parsed;
   if (PROMISE.test(ownWords(last.body || ""))) return parsed;
@@ -488,8 +495,68 @@ export function enforceSentPrice(
   return { action: "waiting", next_step: `Opened the $${price.toLocaleString("en-US")} agreement but has not signed.`, visit_at: null, evidence: null, suggest_stage: null };
 }
 
+type Card = Omit<LeadNext, "based_on" | "at" | "model">;
+const WON = ["signed", "deposit_paid", "booked", "completed"];
+
+/**
+ * An answer that breaks a rule the thread settles: what to tell the model when it
+ * is asked again, whether its second answer will do, and the card to use if not.
+ */
+export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name">, entries: CorrespondenceEntry[], got: Arrival[], now = new Date()): { why: string; ok: (again: Card) => boolean; fix: Card } | null {
+  const real = realEntries(entries);
+  const last = real.at(-1);
+  const first = (lead.name || "").trim().split(/\s+/)[0];
+  const who = first.length > 1 ? first : "the customer";
+  const base = { visit_at: null, evidence: null, suggest_stage: null };
+  const won = WON.includes(lead.stage);
+
+  // 1. Chris promised a call and none is on record: it stays his until one is.
+  const call = promisedCall(real);
+  if (call && lead.stage !== "completed" && (card.action === "waiting" || (card.action === "closed" && !saidNo(real)))) {
+    const on = datedWords(call.words.match(/\b(today|tonight|tomorrow)\b/i)?.[0] ?? "", [{ ...(last as CorrespondenceEntry), at: call.at, type: "text", body: call.words }], now) || dateNote(call.words, call.at).split(" = ")[1]?.split(";")[0].replace(",", "") || "";
+    const at = call.words.match(CLOCK)?.[0].trim() ?? "";
+    const clock = at && !/^(at|around|by)\b/i.test(at) ? `at ${at}` : at;
+    return {
+      why: `Chris's last message promised a call ("${call.words}", sent ${shortSeattleDay(call.at)}) and no call is on record since, so this is not waiting on the customer. The action is "call_back". next_step starts with "Call", names the customer, gives the day he promised${on ? ` (${on})` : ""} and the time if he gave one, and says what the call is about.`,
+      ok: (again) => again.action === "call_back" && (!on || again.next_step.includes(on.split(" ").slice(-2).join(" "))),
+      fix: { ...base, action: "call_back", next_step: clip(["Call", lead.name?.trim() || "the customer", on, clock].filter(Boolean).join(" ") + (on ? "." : `. You said you would on ${shortSeattleDay(call.at)}.`)), evidence: call.words },
+    };
+  }
+
+  // 2. The photos it waits for are here.
+  const photos = photosIn(real, got);
+  if (photos && card.action === "waiting" && (/\b(photo|picture|pic|image)s?\b/i.test(card.next_step) || askedAgain(real, got))) {
+    return {
+      why: `The photos are not missing: the customer's ${photos.what} arrived ${shortSeattleDay(photos.at)} and Chris has not answered about them. This is not waiting on the customer. The action is "estimate" if they want a price, else "reply". next_step says the photos are in and what Chris owes, with the job.`,
+      ok: (again) => again.action === "estimate" || again.action === "reply",
+      fix: { ...base, action: "estimate", next_step: clip(`Photos are in (${shortSeattleDay(photos.at)}). Send ${who} a price.`) },
+    };
+  }
+
+  // 3. Given up on with no one having said no. Won jobs close on the money, not on a no.
+  const gaveUp = card.suggest_stage === "lost" || (card.action === "closed" && card.suggest_stage === null);
+  if (gaveUp && !won && lead.stage !== "lost" && real.length && !saidNo(real)) {
+    const open = { ...card, suggest_stage: null };
+    if (card.action !== "closed" || signedOff(real)) return { why: "", ok: () => false, fix: open };
+    return {
+      why: `"closed" and "lost" need a message in which Chris declined or the customer said no, cancelled or chose someone else. Silence, an old lead, a passed deadline and a passed visit day are not a no. If a message does say no, answer the same and copy its exact words as evidence. If none does, the lead is open. When the customer wrote last, Chris owes the answer: "reply", and next_step says what they asked for. When a visit both sides agreed has passed with no word since, "schedule", and next_step is "Visit <day and date> at <time>, <address>." Do not write that the lead is inactive or that the visit did not happen.`,
+      ok: (again) => again.action !== "closed" && again.suggest_stage !== "lost",
+      fix: last?.direction === "in" ? { ...base, action: "reply", next_step: `Wrote ${shortSeattleDay(last.at)} and has no answer on record.` } : { ...base, action: "waiting", next_step: `No word since you wrote ${shortSeattleDay((last as CorrespondenceEntry).at)}.` },
+    };
+  }
+  return null;
+}
+
+/** A visit agreed with the outside engineer is theirs. Chris is not booked for it. */
+export function enforcePartnerVisit(card: Card, entries: CorrespondenceEntry[], partner: string | null): Card {
+  if (!partner || (card.action !== "visit_booked" && card.action !== "schedule") || !saidToPartner(card.evidence, realEntries(entries), partner)) return card;
+  const t = card.visit_at ? new Date(card.visit_at) : null;
+  const clock = t?.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(/\s/g, "").toLowerCase();
+  return { ...card, action: "waiting", visit_at: null, suggest_stage: null, next_step: t ? `Waiting on the engineer. ${partner} meets them ${shortDay(seattleDay(t))} at ${clock}.` : `Waiting on the engineer. ${partner} is setting a visit with them.` };
+}
+
 export async function readNext(
-  row: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "email" | "raw" | "correspondence">,
+  row: Pick<LeadRow, "created_at" | "message" | "stage" | "name" | "email" | "raw" | "correspondence"> & Partial<Pick<LeadRow, "photos">>,
   opts: { timeoutMs?: number; now?: Date; onRaw?: (answer: string) => void } = {}
 ): Promise<LeadNext | typeof FAILED> {
   const key = process.env.OPENROUTER_API_KEY;
@@ -504,44 +571,61 @@ export async function readNext(
     const none = { action: "closed" as const, next_step: "Partner, not a customer job. No next step.", visit_at: null, evidence: null, suggest_stage: null };
     return { ...enforceMoney(none, { ...lead, correspondence: entries }, now), ...stamp };
   }
-  const text = transcript(lead, entries, now);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
-  try {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: OPENROUTER_MODEL,
-        max_tokens: 300,
-        temperature: 0,
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: text },
-        ],
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      console.error("lead-next OpenRouter error:", res.status, (await res.text()).slice(0, 200));
+  const got = arrivals({ photos: row.photos ?? [], raw: row.raw }, all, now);
+  const partner = partnerName(entries);
+  const text = transcript({ ...lead, message: withoutPartnerMail(lead.message, partner) }, entries, now, got, partner);
+
+  const ask = async (more: { role: string; content: string }[]): Promise<{ card: Card; said: string } | typeof FAILED> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: OPENROUTER_MODEL,
+          max_tokens: 300,
+          temperature: 0,
+          messages: [
+            { role: "system", content: SYSTEM },
+            { role: "user", content: text },
+            ...more,
+          ],
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        console.error("lead-next OpenRouter error:", res.status, (await res.text()).slice(0, 200));
+        return FAILED;
+      }
+      const data = await res.json();
+      const raw = data?.choices?.[0]?.message?.content;
+      if (typeof raw === "string") opts.onRaw?.(raw);
+      const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
+      const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
+      const parsed = read ? enforceMoney(enforceNoRecord(enforceWorkDay(enforceSentPrice(enforceWaiting(enforcePartnerVisit(read, entries, partner), entries, lead.name, got), lead, entries), lead), lead), { ...lead, correspondence: entries }, now) : null;
+      if (!parsed) {
+        // The answer is the only clue to a failure, and it holds no secrets.
+        console.error("lead-next unusable answer:", String(raw).slice(0, 400));
+        return FAILED;
+      }
+      return { card: parsed, said: raw };
+    } catch (err) {
+      console.error("lead-next threw:", err);
       return FAILED;
+    } finally {
+      clearTimeout(timeout);
     }
-    const data = await res.json();
-    const raw = data?.choices?.[0]?.message?.content;
-    if (typeof raw === "string") opts.onRaw?.(raw);
-    const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
-    const read = match ? parseNext(JSON.parse(match[0]) as Record<string, unknown>, text, now) : null;
-    const parsed = read ? enforceMoney(enforceNoRecord(enforceWorkDay(enforceSentPrice(enforceWaiting(read, entries, lead.name), lead, entries), lead), lead), { ...lead, correspondence: entries }, now) : null;
-    if (!parsed) {
-      // The answer is the only clue to a failure, and it holds no secrets.
-      console.error("lead-next unusable answer:", String(raw).slice(0, 400));
-      return FAILED;
-    }
-    return { ...parsed, next_step: clip(markPassed(datedWords(parsed.next_step, entries, now), parsed.action, now)), ...stamp };
-  } catch (err) {
-    console.error("lead-next threw:", err);
-    return FAILED;
-  } finally {
-    clearTimeout(timeout);
+  };
+
+  const answer = await ask([]);
+  if (answer === FAILED) return FAILED;
+  let card = answer.card;
+  const no = objection(card, lead, entries, got, now);
+  if (no) {
+    // One more try with the reason, so the card keeps the job's details; the plain card when that fails too.
+    const again = no.why ? await ask([{ role: "assistant", content: answer.said }, { role: "user", content: `${no.why}\nReply with the JSON only.` }]) : FAILED;
+    card = again !== FAILED && no.ok(again.card) && !objection(again.card, lead, entries, got, now) ? again.card : no.fix;
   }
+  return { ...card, next_step: clip(markPassed(datedWords(card.next_step, entries, now), card.action, now)), ...stamp };
 }
