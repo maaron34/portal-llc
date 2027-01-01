@@ -10,7 +10,7 @@ vi.mock("../portal-self", async (load) => {
 
 import type { CorrespondenceEntry } from "../lead-db";
 import { enforceWaiting, readNext, transcript } from "../lead-next";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail, priceAsked, unsaidPermit } from "../lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail, priceAsked, unsaidPermit, unprovenVisit } from "../lead-next-rules";
 
 const NOW = new Date("2027-01-01T20:00:00Z");
 type Over = { id?: string; at?: string; direction?: "in" | "out"; type?: string; source?: string; body?: string };
@@ -231,5 +231,18 @@ describe("gaps the review found (2027-01-01)", () => {
     const call = m({ at: "2026-12-30T20:00:00Z", direction: "out", body: "I'll call you at noon tomorrow." });
     expect(promisedCall([call, m({ body: "No need to call tomorrow. I will email the measurements next week." })])).toBeNull();
     expect(promisedCall([call, m({ body: "Great, talk then." })])).not.toBeNull();
+  });
+  it("holds on the third review's cases", () => {
+    const ask = m({ at: "2026-12-28T20:00:00Z", direction: "out", body: "Please send a few photos and the HOA application." });
+    const pdf = [{ at: Date.parse("2026-12-30T20:00:00Z"), kind: "file" as const, name: "HOA.pdf" }];
+    for (const body of ["Attached is the HOA application. I don't have any photos yet.", "Here is the form, no photos so far."]) expect(photosIn([ask, m({ at: "2026-12-30T20:00:00Z", body })], pdf), body).toBeNull();
+    const call = m({ at: "2026-12-30T20:00:00Z", direction: "out", body: "I'll call you tomorrow at noon." });
+    for (const body of ["Tomorrow won't work. I'll let you know when I'm free.", "Can we do another day?"]) expect(promisedCall([call, m({ body })]), body).toBeNull();
+  });
+  it("does not say a visit happened when the last word was 'see you then'", () => {
+    const agreed = m({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." });
+    expect(unprovenVisit("Visited Tue Nov 10 at noon. Send estimate for the stoop.", [agreed])).toBe(true);
+    expect(unprovenVisit("Visited Tue Nov 10 at noon. Send estimate for the stoop.", [agreed, m({ at: "2026-11-11T14:00:00Z", body: "Thanks for coming by." })])).toBe(false);
+    expect(unprovenVisit("Visit Tue Nov 10 at noon, 1 Main St.", [agreed])).toBe(false);
   });
 });

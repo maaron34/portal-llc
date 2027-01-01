@@ -14,7 +14,7 @@
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
 import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, priceAsked, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, unsaidPermit, withoutPartnerMail, type Arrival } from "./lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, priceAsked, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, unprovenVisit, unsaidPermit, withoutPartnerMail, type Arrival } from "./lead-next-rules";
 import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
@@ -540,6 +540,15 @@ export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "ra
       why: `The newest message (${shortSeattleDay(asked.at)}) asks for a price and Chris has not answered it, so this is not waiting on the customer. The action is "estimate", or "reply" if Chris needs something first. next_step names the job that newest message asks about.`,
       ok: (again) => again.action === "estimate" || again.action === "reply" || again.action === "schedule",
       fix: { ...base, action: "estimate", next_step: `Asked for a price ${shortSeattleDay(asked.at)}. No answer on record.` },
+    };
+  }
+
+  // The visit day passed in silence: the card said "Visited" on one read and "lost" on the next.
+  if (unprovenVisit(card.next_step, real) && !won) {
+    return {
+      why: `No message says the visit took place: the last one only agrees to it. Do not write that it happened. The action is "schedule", and next_step is "Visit <day and date> at <time>, <address>."`,
+      ok: (again) => again.action === "schedule",
+      fix: { ...base, action: "schedule", next_step: `The agreed visit has passed with no word since ${shortSeattleDay((last as CorrespondenceEntry).at)}.` },
     };
   }
 

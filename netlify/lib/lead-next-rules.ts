@@ -78,8 +78,8 @@ const PHOTO = /\b(photos?|pictures?|pics?|images?)\b/i;
 const ASKS_PHOTO = /\b(send|share|text|email|provide|forward|attach|get|see|need|have|sending|sharing)\b[^.!?]{0,90}\b(photos?|pictures?|pics?|images?)\b/i;
 // A later ask for others: "a few more photos", "a photo of the gate", "close-ups".
 const OTHER_PHOTOS = /\b(more|another|additional|other|different|extra|also|close-?ups?|overview|overall|of (the|your|that|this|each))\b/i;
-// "I will send the photos tomorrow" beside a form does not make the form a photo.
-const LATER = /\b(?:will|i['\u2019]?ll|we['\u2019]?ll|going to|later|tomorrow|soon|separate(?:ly)?|when i|once i)\b/i;
+// "I will send the photos tomorrow" or "no photos yet" beside a form does not make the form a photo.
+const LATER = /\b(?:will|i['\u2019]?ll|we['\u2019]?ll|going to|later|tomorrow|soon|separate(?:ly)?|when i|once i|no|not|yet|without)\b|n['\u2019]t\b/i;
 const bringsPhotos = (e: CorrespondenceEntry) => sentences(ownWords(e.body || "")).some((s) => PHOTO.test(s) && !LATER.test(s));
 const asksPhotos = (e: CorrespondenceEntry) => sentences(ownWords(e.body || "")).filter((s) => ASKS_PHOTO.test(s));
 
@@ -165,7 +165,7 @@ const CALL = /\b(?:i['\u2019]?ll|i will|i['\u2019]?m going to|i can|we['\u2019]l
 // "Send a time and I'll call you" waits on the customer.
 const DEPENDS = /\b(if|once|when|after|as soon as|unless|let me know|send me|what time)\b/i;
 
-const NO_CALL = /\bno need (?:to|for a) call\b|\b(?:don['\u2019]?t|do not) (?:need to )?call\b|\b(?:cancel|skip|instead of) (?:the|our|a) call\b|\b(?:email|text) (?:me )?instead\b/i;
+const NO_CALL = /\bno need (?:to|for a) call\b|\b(?:don['\u2019]?t|do not) (?:need to )?call\b|\b(?:cancel|skip|instead of) (?:the|our|a) call\b|\b(?:email|text) (?:me )?instead\b|(?:\bnot|n['\u2019]t) (?:going to )?(?:work|available|free|a good time|make it|talk)\b|\blet you know when\b|\breschedul|\b(?:another|different|better) (?:time|day)\b/i;
 const ASKS_WHEN = /\b(?:what|which) (?:time|day)|\bwhen (?:are|is|would|works)\b|\b(?:does|do|would) (?:that|this|any|either)\b[^.!?]{0,30}\bwork\b|\blet me know (?:what|when|which|a (?:good )?time|if (?:that|this))/i;
 
 /** Chris's newest written message promises a call and no call is on record since. */
@@ -248,6 +248,12 @@ export function priceAsked(real: CorrespondenceEntry[], partner: string | null):
   const last = real.at(-1);
   if (!last || last.direction !== "in" || !written(last) || isToPartner(last.body, partner)) return null;
   return sentences(ownWords(last.body || "").replace(/\s+/g, " ")).some((s) => WANTS_PRICE.test(s) && !/\b(?:not|no longer|no need)\b|n['\u2019]t\b/i.test(s)) ? last : null;
+}
+
+/** The step says a visit took place, but the last word on record only agrees to it. */
+export function unprovenVisit(step: string, real: CorrespondenceEntry[]): boolean {
+  const last = real.at(-1);
+  return Boolean(last && written(last)) && /\bvisited\b|\bvisit (?:was )?(?:done|completed?|happened|took place)\b|\bafter (?:the|your) (?:site )?visit\b/i.test(step) && /\bsee you\b/i.test(ownWords(last?.body || ""));
 }
 
 /** The step says a permit came through and no message does. */
