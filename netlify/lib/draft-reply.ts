@@ -129,11 +129,11 @@ export async function draftReply(
   }
 }
 
-function cleanTopic(t: string): string {
+export function cleanTopic(t: string): string {
   return t.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 5).join(" ");
 }
 
-function cleanName(n: string): string | null {
+export function cleanName(n: string): string | null {
   const v = n.replace(/[\r\n"<>]/g, "").trim();
   if (!v || /^(null|unknown|none|n\/a)$/i.test(v) || v.length > 80) return null;
   return v;

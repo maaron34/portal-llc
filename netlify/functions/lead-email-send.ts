@@ -22,10 +22,9 @@ export default async (request: Request): Promise<Response> => {
   if (!to || !body.lead_id) return json({ error: "lead_id and a valid to are required" }, 400);
   const lead = await readLead(secret, body.lead_id);
   if (!lead) return json({ error: "Lead not found" }, 404);
-  const draft = rawStr(lead.raw, "draft_reply");
   const rendered = renderLeadEmail({ channel: lead.channel } as never, lead.id, {
     lead,
-    draft: draft ? { draft, topic: rawStr(lead.raw, "draft_topic"), caller_name: null } : null,
+    topic: rawStr(lead.raw, "draft_topic"),
     kind: "new",
     origin: new URL(request.url).origin,
   });

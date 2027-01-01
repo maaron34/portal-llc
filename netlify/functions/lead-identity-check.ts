@@ -8,6 +8,7 @@
 import { authorized, json } from "../lib/http";
 import { readLead, rawStr } from "../lib/lead-db";
 import { extractIdentity, findMatch, identityPatch, inboundText, loadCandidates } from "../lib/lead-identity";
+import { readTopic } from "../lib/lead-topic";
 import { checkScam, locateChecked } from "../lib/lead-triage";
 
 export default async (request: Request): Promise<Response> => {
@@ -25,5 +26,6 @@ export default async (request: Request): Promise<Response> => {
   const area = loc.area;
   const street = /\d+\s+\S+/.test(lead.address || "");
   const scam = await checkScam(text, lead.phone, street, street && loc.checked ? Boolean(area) : null, { email: lead.email, files: Array.isArray(lead.raw?.files) ? lead.raw.files.length : 0 });
-  return json({ text: text.slice(0, 300), found, area, scam, would_fill: found ? identityPatch(lead, found) : {}, match: match && { verdict: match.verdict, reason: match.reason, other: { id: match.other.id, name: match.other.name, channel: match.other.channel } } }, 200);
+  const job = await readTopic({ project_type: rawStr(lead.raw, "project_type"), message: text, gemini_notes: lead.gemini_notes });
+  return json({ text: text.slice(0, 300), job, found, area, scam, would_fill: found ? identityPatch(lead, found) : {}, match: match && { verdict: match.verdict, reason: match.reason, other: { id: match.other.id, name: match.other.name, channel: match.other.channel } } }, 200);
 };

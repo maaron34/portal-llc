@@ -8,12 +8,11 @@
  *   - portal-ops correspondence-append, when a text or voicemail arrives on a
  *     lead he already has (kind "update", with the new inbound entries).
  *
- * This is also where the suggested reply is drafted (one OpenRouter call, off
- * the visitor's request path) and stored in raw.draft_reply, only if Chris has
- * not already saved one. The draft goes into the email's reply buttons, never
- * its body (see lead-notify.ts).
+ * This is also where the job gets its short name for the subject line and a
+ * voicemail caller gets their name (lib/lead-topic.ts). No reply is written:
+ * Chris writes every one himself and the reply buttons open blank.
  *
- * Writes, in order: one only-if-absent merge of {draft, topic, subject} before
+ * Writes, in order: one only-if-absent merge of {topic, subject} before
  * the send (those are needed by every later email about the lead, and keeping
  * them stable is what threads the emails together), then raw.notified_at only
  * AFTER Resend accepted the email. A failed send leaves no stamp, so nothing
@@ -27,11 +26,11 @@
  * could not be read, which is exactly when a retry is safe and wanted.
  */
 
-import { draftReply, isPhoneChannel, type DraftResult } from "../lib/draft-reply";
 import { mergeRaw, patchLead, readLead, rawStr, type CorrespondenceEntry, inboundBodies } from "../lib/lead-db";
 import { extractIdentity, findMatch, identityPatch, inboundText, loadCandidates, ownPhone, ownPhones, type Match } from "../lib/lead-identity";
-import { checkScam, locateChecked, outOfAreaReply, type Area, type ScamCheck } from "../lib/lead-triage";
+import { checkScam, locateChecked, type Area, type ScamCheck } from "../lib/lead-triage";
 import { emailChris, fallbackTopic, renderLeadEmail, type LeadPayload, type NotifyKind } from "../lib/lead-notify";
+import { readTopic } from "../lib/lead-topic";
 
 export const config = { background: true };
 
@@ -90,46 +89,18 @@ export default async (request: Request): Promise<Response> => {
       channel: lead?.channel,
     };
 
-    // What the drafter is told about this lead; the same for every draft below.
-    // `whole`: everything the person has written so far, not only this batch
-    // (a draft that replaces a decline must know the earlier details).
-    const draftInput = (whole = false) => ({
-      name: lead?.name || payload.name,
-      address: lead?.address || payload.address,
-      project_type: payload.project_type || rawStr(lead?.raw, "project_type"),
-      timeline: payload.timeline || rawStr(lead?.raw, "timeline"),
-      message: whole && lead ? inboundBodies(lead) : kind === "update" ? entries.map((e) => e.body).join("\n\n") : payload.message || (lead ? inboundBodies(lead) : undefined),
-      channel: lead?.channel || payload.channel,
-      gemini_notes: lead?.gemini_notes,
-      prior_messages: lead?.correspondence?.length || 0,
-    });
-
-    // Draft: reuse a stored one; generate only while the lead is unanswered.
-    let draft: DraftResult | null = null;
-    const stored = rawStr(lead?.raw, "draft_reply");
-    if (stored) {
-      draft = { draft: stored, topic: rawStr(lead?.raw, "draft_topic"), caller_name: null };
-    } else if (!lead || lead.stage === "new") {
-      draft = await draftReply(
-        draftInput(),
-        { timeoutMs: 15000 }
-      );
-      if (draft?.caller_name && lead && id && !(lead.name || "").trim()) {
-        await patchLead(secret, id, { name: draft.caller_name });
-        lead.name = draft.caller_name;
-      }
-    }
-
-    // A text-shaped draft for Reply by text, when the main draft is an email
-    // (a website or email lead that left a phone number). Best effort.
-    let textDraft = rawStr(lead?.raw, "draft_reply_text");
-    const phoneLead = isPhoneChannel(lead?.channel || payload.channel);
-    if (!textDraft && !phoneLead && (lead?.phone || payload.phone) && (!lead || lead.stage === "new")) {
-      const t = await draftReply(
-        draftInput(),
-        { timeoutMs: 15000, style: "text" }
-      );
-      textDraft = t?.draft || "";
+    // Read once per lead, while it is unanswered; raw.draft_topic keeps the answer.
+    const job =
+      !rawStr(lead?.raw, "draft_topic") && (!lead || lead.stage === "new")
+        ? await readTopic({
+            project_type: payload.project_type || rawStr(lead?.raw, "project_type"),
+            message: kind === "update" ? entries.map((e) => e.body).join("\n\n") : payload.message || (lead ? inboundBodies(lead) : undefined),
+            gemini_notes: lead?.gemini_notes,
+          })
+        : null;
+    if (job?.caller_name && lead && id && !(lead.name || "").trim()) {
+      await patchLead(secret, id, { name: job.caller_name });
+      lead.name = job.caller_name;
     }
 
     // One record per person (lib/lead-identity.ts). First fill blanks from the
@@ -182,7 +153,6 @@ export default async (request: Request): Promise<Response> => {
     // so a follow-up message does not re-run it.
     let area: Area | null = null;
     let scam: ScamCheck | null = null;
-    let areaOverride = false;
     if (lead && id && lead.stage === "new") {
       const raw = (lead.raw || {}) as Record<string, unknown>;
       const where = (lead.address || "").trim() || rawStr(raw, "city");
@@ -209,76 +179,20 @@ export default async (request: Request): Promise<Response> => {
           if (scam) await mergeRaw(secret, id, { scam_check: { ...scam, at: now.toISOString() } });
         }
       }
-      // The decline drafted for a city-only location is wrong once a street
-      // inside the area arrives. Replace it only while the stored draft is still
-      // the generated text (raw.area_decline_text; an edit by Chris stays). The
-      // check does not depend on the cache or the name, so a failed regeneration
-      // is retried on the next message and a lead that gained a name still matches.
-      const declineText = rawStr(raw, "area_decline_text") || (cachedArea ? outOfAreaReply((lead.name || "").trim().split(/\s+/)[0] || "", cachedArea.place, false) : "");
-      if (raw.area_decline_drafted === true && area && area.verdict !== "out" && stored && stored === declineText) {
-        const fresh = await draftReply(draftInput(true), { timeoutMs: 15000 });
-        // A text or voicemail lead's draft is already text-shaped; a website
-        // lead gets a second, text-shaped one for the Reply by text button.
-        const t = !fresh ? null : phoneLead ? fresh : lead.phone ? await draftReply(draftInput(true), { timeoutMs: 15000, style: "text" }) : null;
-        // Drafting takes seconds; Chris may have edited the reply meanwhile.
-        // Replace only if the stored draft is still the generated decline.
-        const latest = fresh ? await readLead(secret, id) : null;
-        if (fresh && latest && rawStr(latest.raw, "draft_reply") === declineText) {
-          draft = fresh;
-          // The text-shaped decline is replaced on the same terms: only while it
-          // is still the generated text. An edited one stays.
-          const smsDecline = rawStr(raw, "area_decline_text_sms");
-          const smsUntouched = !rawStr(latest.raw, "draft_reply_text") || rawStr(latest.raw, "draft_reply_text") === smsDecline;
-          const patch: Record<string, unknown> = { draft_reply: fresh.draft, area_decline_drafted: false, area_decline_text: "", area_decline_text_sms: "" };
-          if (smsUntouched) {
-            // If the text-shaped call failed, the fresh email-shaped draft stands
-            // in: imperfect as a text, never a wrong decline, and never an empty
-            // key that a later generation could not fill.
-            textDraft = t?.draft || fresh.draft;
-            patch.draft_reply_text = textDraft;
-          } else {
-            textDraft = rawStr(latest.raw, "draft_reply_text");
-          }
-          await mergeRaw(secret, id, patch);
-          // The email renders from this record too; the old decline must not survive in memory.
-          Object.assign(lead.raw as Record<string, unknown>, { ...patch, draft_reply_text: textDraft });
-        } else if (fresh && latest) {
-          // Chris edited the reply while this ran: his edit is what the email shows.
-          draft = { draft: rawStr(latest.raw, "draft_reply") || fresh.draft, topic: rawStr(latest.raw, "draft_topic") || fresh.topic, caller_name: null };
-          textDraft = rawStr(latest.raw, "draft_reply_text");
-          Object.assign(lead.raw as Record<string, unknown>, latest.raw);
-        }
-      }
-      // Well outside the area: the suggested reply becomes the polite decline.
-      if (area?.verdict === "out" && !raw.area_decline_drafted) {
-        const first = (lead.name || "").trim().split(/\s+/)[0] || "";
-        draft = { draft: outOfAreaReply(first, area.place, false), topic: draft?.topic || "", caller_name: null };
-        textDraft = outOfAreaReply(first, area.place, true);
-        areaOverride = true;
-      }
     }
     const triage = { area, scam };
 
-    const topic = rawStr(lead?.raw, "draft_topic") || draft?.topic || fallbackTopic(payload, lead);
-    const rendered = renderLeadEmail(payload, id, { lead, draft, textDraft, triage, kind, entries, origin, topic, duplicate, now });
+    const topic = rawStr(lead?.raw, "draft_topic") || job?.topic || fallbackTopic(payload, lead);
+    const rendered = renderLeadEmail(payload, id, { lead, triage, kind, entries, origin, topic, duplicate, now });
     if (id) {
-      const keep: Record<string, unknown> = { draft_topic: topic, notify_subject: rendered.baseSubject };
-      if (draft && !stored) {
-        keep.draft_reply = draft.draft;
-        keep.draft_at = now.toISOString();
-      }
-      if (textDraft && !rawStr(lead?.raw, "draft_reply_text")) keep.draft_reply_text = textDraft;
-
-      await mergeRaw(secret, id, keep, true);
-      // keep is only-if-absent; the decline must replace the earlier draft.
-      if (areaOverride && draft) await mergeRaw(secret, id, { draft_reply: draft.draft, draft_reply_text: textDraft, area_decline_drafted: true, area_decline_text: draft.draft, area_decline_text_sms: textDraft });
+      await mergeRaw(secret, id, { draft_topic: topic, notify_subject: rendered.baseSubject }, true);
     }
 
-    const emailed = await emailChris(payload, id, { lead, draft, textDraft, triage, kind, entries, origin, topic, duplicate, now });
+    const emailed = await emailChris(payload, id, { lead, triage, kind, entries, origin, topic, duplicate, now });
     if (emailed && id) await mergeRaw(secret, id, { notified_at: now.toISOString() });
     // A background function's response body is discarded, so the function log is
     // the only place to see whether the email went out.
-    console.log("notify-lead result:", JSON.stringify({ id, kind, emailed, drafted: Boolean(draft) }));
+    console.log("notify-lead result:", JSON.stringify({ id, kind, emailed }));
     return reply({ ok: true, emailed });
   } catch (err) {
     console.error("notify-lead threw:", err);
@@ -336,9 +250,7 @@ async function finishAsUpdate(secret: string, lead: NonNullable<Awaited<ReturnTy
     channel: lead.channel,
   };
   const topic = rawStr(lead.raw, "draft_topic") || fallbackTopic(payload, lead);
-  const stored = rawStr(lead.raw, "draft_reply");
-  const draft: DraftResult | null = stored ? { draft: stored, topic, caller_name: null } : null;
-  const emailed = await emailChris(payload, lead.id, { lead, draft, kind: "update", entries, origin, topic, now });
+  const emailed = await emailChris(payload, lead.id, { lead, kind: "update", entries, origin, topic, now });
   if (emailed) await mergeRaw(secret, lead.id, { notified_at: now.toISOString() });
   console.log("notify-lead result:", JSON.stringify({ id: lead.id, kind: "update-after-merge", emailed }));
   return reply({ ok: true, merged_into: lead.id, emailed });
