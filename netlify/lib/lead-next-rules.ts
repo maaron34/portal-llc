@@ -101,6 +101,16 @@ export function photosIn(real: CorrespondenceEntry[], list: Arrival[]): { at: nu
   return { at: last.at, what: n ? `${n} photo${n === 1 ? "" : "s"}` : "file with photos" };
 }
 
+/**
+ * What Chris has not dealt with yet: sent after his last message, or after he asked
+ * and then asked again. Listing photos he answered long ago changed cards that were
+ * right (2027-01-01), so the reader hears only about these.
+ */
+export function unanswered(real: CorrespondenceEntry[], list: Arrival[]): Arrival[] {
+  const from = askedAgain(real, list) ? real.find((e) => written(e) && asksPhotos(e).length) : real.filter((e) => e.direction === "out" && written(e)).at(-1);
+  return from ? list.filter((a) => a.at > time(from.at)) : list;
+}
+
 /** Chris's newest word only asks for photos he already has, so he still owes the answer. */
 export function askedAgain(real: CorrespondenceEntry[], list: Arrival[]): boolean {
   const last = real.at(-1);
@@ -192,6 +202,8 @@ const CHRIS_NO = new RegExp(
     "\\bnot (?:a|the) (?:good|right|great|best)?\\s*(?:fit|crew|company|contractor)\\b",
     "\\b(?:not|won['\u2019]?t|unable|can['\u2019]?t|cannot|can not)\\b[^.!?]{0,25}\\b(?:able to|take (?:on|this)|help (?:with|you)|bid|do this)\\b",
     "\\b(?:have to|going to|need to|will|must) (?:pass|decline)\\b",
+    // Sent on to somebody else: "a structural engineer who would be a great fit for this job".
+    "\\bwould be a (?:good|great|better) fit for (?:this|your|the)\\b",
   ].join("|"),
   "i"
 );
@@ -206,6 +218,21 @@ export function signedOff(real: CorrespondenceEntry[]): boolean {
   const last = real.at(-1);
   const w = last && last.direction === "in" && written(last) ? ownWords(last.body || "").trim() : "";
   return Boolean(w) && w.length < 160 && !w.includes("?") && /\b(thanks|thank you|cheers|appreciate|lawyers?|attorneys?)\b/i.test(w);
+}
+
+/** Every month-and-day in a text, one way: "September 18", "Sep 18" and "9/18" are all "sep 18". */
+function dates(s: string): Set<string> {
+  const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const out = new Set<string>();
+  for (const m of s.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?!\d)/gi)) out.add(`${m[1].toLowerCase()} ${Number(m[2])}`);
+  for (const m of s.matchAll(/\b(1[0-2]|0?[1-9])\/(\d{1,2})\b/g)) out.add(`${months[Number(m[1]) - 1]} ${Number(m[2])}`);
+  return out;
+}
+
+/** The step names a day found nowhere in the messages (a made-up deadline). `text` is the thread the model read. */
+export function unsaidDate(step: string, text: string): boolean {
+  const said = dates(text.split("\n").filter((l) => /^\[|^Request from|^Already received/.test(l)).join("\n"));
+  return [...dates(step)].some((d) => !said.has(d));
 }
 
 export { day as shortSeattleDay };

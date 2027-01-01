@@ -14,7 +14,7 @@
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
 import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, withoutPartnerMail, type Arrival } from "./lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, withoutPartnerMail, type Arrival } from "./lead-next-rules";
 import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
@@ -502,7 +502,7 @@ const WON = ["signed", "deposit_paid", "booked", "completed"];
  * An answer that breaks a rule the thread settles: what to tell the model when it
  * is asked again, whether its second answer will do, and the card to use if not.
  */
-export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name">, entries: CorrespondenceEntry[], got: Arrival[], now = new Date()): { why: string; ok: (again: Card) => boolean; fix: Card } | null {
+export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "raw">, entries: CorrespondenceEntry[], got: Arrival[], now = new Date()): { why: string; ok: (again: Card) => boolean; fix: Card } | null {
   const real = realEntries(entries);
   const last = real.at(-1);
   const first = (lead.name || "").trim().split(/\s+/)[0];
@@ -537,9 +537,14 @@ export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name">, ent
   const gaveUp = card.suggest_stage === "lost" || (card.action === "closed" && card.suggest_stage === null);
   if (gaveUp && !won && lead.stage !== "lost" && real.length && !saidNo(real)) {
     const open = { ...card, suggest_stage: null };
+    // An agreement opened and not signed is a price they are deciding on.
+    const sent = enforceSentPrice({ ...card, action: "estimate" }, lead, entries);
+    if (sent.action === "waiting") return { why: "", ok: () => false, fix: sent };
+    // "Got it, thank you" after a price is not the end of it either.
+    if (card.action === "closed" && lead.stage === "quoted" && signedOff(real)) return { why: "", ok: () => false, fix: { ...base, action: "waiting", next_step: `Waiting on ${who} to decide on the price.` } };
     if (card.action !== "closed" || signedOff(real)) return { why: "", ok: () => false, fix: open };
     return {
-      why: `"closed" and "lost" need a message in which Chris declined or the customer said no, cancelled or chose someone else. Silence, an old lead, a passed deadline and a passed visit day are not a no. If a message does say no, answer the same and copy its exact words as evidence. If none does, the lead is open. When the customer wrote last, Chris owes the answer: "reply", and next_step says what they asked for. When a visit both sides agreed has passed with no word since, "schedule", and next_step is "Visit <day and date> at <time>, <address>." Do not write that the lead is inactive or that the visit did not happen.`,
+      why: `"closed" and "lost" need a message in which Chris declined or the customer said no, cancelled or chose someone else. Silence, an old lead, a passed deadline and a passed visit day are not a no. If a message does say no, answer the same and copy its exact words as evidence. If none does, the lead is open. When the customer wrote last, Chris owes the answer: "reply", and next_step says what they asked for, without a deadline. When a visit both sides agreed has passed with no word since, "schedule", and next_step is "Visit <day and date> at <time>, <address>." Do not write that the lead is inactive or that the visit did not happen.`,
       ok: (again) => again.action !== "closed" && again.suggest_stage !== "lost",
       fix: last?.direction === "in" ? { ...base, action: "reply", next_step: `Wrote ${shortSeattleDay(last.at)} and has no answer on record.` } : { ...base, action: "waiting", next_step: `No word since you wrote ${shortSeattleDay((last as CorrespondenceEntry).at)}.` },
     };
@@ -573,7 +578,7 @@ export async function readNext(
   }
   const got = arrivals({ photos: row.photos ?? [], raw: row.raw }, all, now);
   const partner = partnerName(entries);
-  const text = transcript({ ...lead, message: withoutPartnerMail(lead.message, partner) }, entries, now, got, partner);
+  const text = transcript({ ...lead, message: withoutPartnerMail(lead.message, partner) }, entries, now, unanswered(realEntries(entries), got), partner);
 
   const ask = async (more: { role: string; content: string }[]): Promise<{ card: Card; said: string } | typeof FAILED> => {
     const controller = new AbortController();
@@ -625,7 +630,7 @@ export async function readNext(
   if (no) {
     // One more try with the reason, so the card keeps the job's details; the plain card when that fails too.
     const again = no.why ? await ask([{ role: "assistant", content: answer.said }, { role: "user", content: `${no.why}\nReply with the JSON only.` }]) : FAILED;
-    card = again !== FAILED && no.ok(again.card) && !objection(again.card, lead, entries, got, now) ? again.card : no.fix;
+    card = again !== FAILED && no.ok(again.card) && !unsaidDate(again.card.next_step, text) && !objection(again.card, lead, entries, got, now) ? again.card : no.fix;
   }
   return { ...card, next_step: clip(markPassed(datedWords(card.next_step, entries, now), card.action, now)), ...stamp };
 }

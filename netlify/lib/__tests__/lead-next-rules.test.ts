@@ -9,7 +9,7 @@ vi.mock("../portal-self", async (load) => {
 });
 
 import { enforceWaiting, readNext, transcript } from "../lead-next";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, withoutPartnerMail } from "../lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail } from "../lead-next-rules";
 
 const NOW = new Date("2027-01-01T20:00:00Z");
 type Over = { id?: string; at?: string; direction?: "in" | "out"; type?: string; source?: string; body?: string };
@@ -54,6 +54,12 @@ describe("photos that are already in", () => {
     expect(photosIn([ask, sent, msg({ at: "2026-12-17T20:00:00Z", direction: "out", body: "My rough estimate is $4,000." })], pdf)).toBeNull();
   });
   it("does not take a plain contract file for photos", () => expect(photosIn([ask, msg({ at: "2026-12-14T16:40:30Z", body: "Here is the HOA form." })], pdf)).toBeNull());
+  it("are told to the reader only while Chris has not answered them", () => {
+    expect(unanswered([ask, sent], pdf)).toHaveLength(1);
+    expect(unanswered([ask, sent, again], pdf)).toHaveLength(1);
+    expect(unanswered([ask, sent, msg({ at: "2026-12-17T20:00:00Z", direction: "out", body: "My rough estimate is $4,000." })], pdf)).toHaveLength(0);
+    expect(unanswered([sent], pdf)).toHaveLength(1);
+  });
   it("keeps the price on Chris although he wrote last", () => {
     const card = { action: "estimate" as const, next_step: "Send the price.", visit_at: null, evidence: null, suggest_stage: null };
     expect(enforceWaiting(card, [ask, sent, again], "Sam Lee", pdf).action).toBe("estimate");
@@ -80,11 +86,16 @@ describe("a promised call", () => {
 describe("a no", () => {
   it("is one in the words people used", () => {
     for (const b of ["we are not going to proceed with the quote", "We found a contractor for this job", "Sorry we have already found someone", "over budget for us, so we are going to pass", "that's a bit out of my budget", "29 stairs is cost prohibitive", "I've decided to move forward in a different direction", "I am no longer looking for bids"]) expect(saidNo([msg({ body: b })]), b).toBe(true);
-    for (const b of ["We focus on concrete so this is not a good fit for us.", "We do not do work in that area at this time", "is outside the area we serve, so we're not the right crew", "we are not going to be able to take on this project"]) expect(saidNo([msg({ direction: "out", body: b })]), b).toBe(true);
+    for (const b of ["We focus on concrete so this is not a good fit for us.", "We do not do work in that area at this time", "is outside the area we serve, so we're not the right crew", "we are not going to be able to take on this project", "I recommend an engineer who would be a great fit for this job."]) expect(saidNo([msg({ direction: "out", body: b })]), b).toBe(true);
   });
   it("is not silence, a deadline, a confirmed visit, or one quoted from somebody else", () => {
     for (const b of ["Please respond by Friday, September 18 at 12:00 noon.", "Perfect, see you then!", "the shed is 6' x 5'", "If I do not hear back I will assume you are busy.", "Hi\n\nOn Mon, Dec 1, 2026 at 9:00 AM X <x@y.test> wrote:\n> we are going to pass"]) expect(saidNo([msg({ body: b })]), b).toBe(false);
     expect(saidNo([msg({ direction: "out", body: "Confirmed, see you then." })])).toBe(false);
+  });
+  it("spots a date nobody wrote", () => {
+    const t = "Calendar (Seattle): Mon, Jan 4\n[Tue, Sep 15, 2026, 4:27 PM] Customer (email): respond by Friday, September 18, or 11/10";
+    expect(unsaidDate("Respond by Jan 4.", t)).toBe(true);
+    for (const s of ["Deadline Sep 18 passed.", "Visit Tue, Nov 10 at noon.", "Send a price."]) expect(unsaidDate(s, t), s).toBe(false);
   });
   it("knows a polite ending from a request", () => {
     expect(signedOff([msg({ body: "Gotcha, appreciate the input! Cheers" })])).toBe(true);
@@ -141,6 +152,14 @@ describe("the whole read", () => {
     expect((await read([{ action: "waiting", next_step: "Waiting on Sam." }], call)).card).toMatchObject({ action: "call_back", next_step: "Date passed: Call Sam Lee Thu Dec 17 at noon." });
     expect((await read([lost], [msg({ at: "2026-09-09T23:00:00Z", body: "need a slab 7 by 6" })])).card).toMatchObject({ action: "reply", suggest_stage: null, next_step: "Wrote Wed Sep 9 and has no answer on record." });
     expect((await read([lost], [msg({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." })])).card).toMatchObject({ action: "waiting", suggest_stage: null });
+  });
+  it("refuses a second answer with an invented deadline", async () => {
+    expect((await read([lost, { action: "reply", next_step: "Answer Sam by Jan 4." }], [msg({ at: "2026-09-15T23:00:00Z", body: "Please respond by Friday, September 18." })])).card.next_step).toBe("Wrote Tue Sep 15 and has no answer on record.");
+  });
+  it("waits on a price that is out, signed for or only thanked for", async () => {
+    const opened = [msg({ type: "note", source: "pandadoc", body: "Opened the Portal Services Agreement (PandaDoc)" })];
+    expect((await read([lost], opened, { stage: "quoted", raw: { pandadoc_amount: 9000, pandadoc_status: "quoted" } })).card).toMatchObject({ action: "waiting", next_step: "Opened the $9,000 agreement but has not signed.", suggest_stage: null });
+    expect((await read([lost], [msg({ body: "Got it. Thank you Chris." })], { stage: "quoted" })).card).toMatchObject({ action: "waiting", next_step: "Waiting on Sam to decide on the price." });
   });
   it("keeps lost after a real no, and asks nothing more", async () => {
     const { card, sent } = await read([{ ...lost, next_step: "Hired someone else." }], [msg({ body: "We found another contractor, thanks." })]);
