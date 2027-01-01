@@ -22,6 +22,7 @@ import { digits10, uploadToken } from "../lib/lead-links";
 import { isGeneratorTest } from "../../src/lib/driveway-shared";
 import { attributionFill, serverLeadSource } from "../lib/lead-attribution";
 import { mergeRaw } from "../lib/lead-db";
+import { leadByExtraContact } from "../lib/lead-identity";
 import { isPortalEmail } from "../lib/portal-self";
 
 const SUPABASE_URL = "https://tldsueyauxlctrywnfed.supabase.co";
@@ -170,6 +171,32 @@ async function findLeadByPhone(secret: string, phone: string): Promise<ExistingL
     // on — otherwise every later text would pile onto the anonymous record and
     // Chris would still be looking at a lead with no name.
     return matches.find((r) => (r.name || "").trim()) ?? matches[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The lead that lists this phone or email as another contact (a spouse, a business
+ * partner). Checked only after the lead's own phone, and never when the email is
+ * some lead's own: that lead comes first. Best effort, like the phone match.
+ */
+async function findLeadByExtraContact(secret: string, phone: string, email: string): Promise<ExistingLead | null> {
+  if (!phone && !email) return null;
+  const headers = { apikey: secret, Authorization: `Bearer ${secret}` };
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/leads?raw->merged_contacts=not.is.null&select=${EXISTING_SELECT}&order=created_at.desc&limit=500`, { headers });
+    if (!res.ok) return null;
+    const hit = leadByExtraContact((await res.json()) as ExistingLead[], phone, email);
+    if (!hit || !email || (hit.email || "").trim().toLowerCase() === email.toLowerCase()) return hit;
+    // Their own lead has the email in either column: one that began with a phone keeps the phone as its dedupe_key.
+    const mine = email.toLowerCase();
+    const or = encodeURIComponent(`(dedupe_key.eq."${mine}",email.ilike."${mine}")`);
+    const own = await fetch(`${SUPABASE_URL}/rest/v1/leads?or=${or}&select=id,email,dedupe_key&limit=20`, { headers });
+    // Unsure whose it is: leave it a lead of its own, which can still be merged.
+    if (!own.ok) return null;
+    const rows = (await own.json()) as { id: string; email: string | null; dedupe_key: string | null }[];
+    return rows.some((r) => r.id !== hit.id && ((r.email || "").trim().toLowerCase() === mine || r.dedupe_key === mine)) ? null : hit;
   } catch {
     return null;
   }
@@ -437,7 +464,7 @@ async function capture(request: Request): Promise<Response> {
   // Same person, second channel? Fold it into the lead already on file instead
   // of opening a nameless second one. Junk submissions skip this: they should
   // never touch a real lead's record.
-  const existing = !junk && phone ? await findLeadByPhone(secret, phone) : null;
+  const existing = junk ? null : ((phone ? await findLeadByPhone(secret, phone) : null) ?? (await findLeadByExtraContact(secret, phone, email)));
   if (existing) {
     await mergeIntoLead(secret, existing, payload);
     // The merge rewrites the request text, not the timeline, so ask for a fresh next step here.
