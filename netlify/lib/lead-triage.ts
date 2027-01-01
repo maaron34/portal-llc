@@ -100,15 +100,6 @@ export async function locateChecked(address: string | null | undefined): Promise
   return { area: null, checked: census != null && osm != null };
 }
 
-/** The polite decline, for a lead well outside the area. Never sent on its own. */
-export function outOfAreaReply(firstName: string, place: string, asText: boolean): string {
-  const hi = firstName ? `Hi ${firstName}, thanks` : "Thanks";
-  const where = place ? `${place.split(",")[0]} is` : "that location is";
-  return asText
-    ? `${hi} for reaching out. Unfortunately ${where} outside the area we serve, so we're not the right crew for this one. I hope you find someone great for the project.`
-    : `${hi} for reaching out about your project.\n\nUnfortunately ${where} outside the area we serve, so we're not the right crew for this one. I hope you find someone great for it.\n\nChris`;
-}
-
 export type ScamCheck = { scam: boolean; reasons: string[] };
 
 const SCAM_SYSTEM =

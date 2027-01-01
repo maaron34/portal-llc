@@ -1,7 +1,7 @@
 /**
  * Shared lead-notification pipeline: email Chris through Resend. Imported by
  * submit-lead (inline fallback) and notify-lead (the normal async path, which
- * also drafts the reply and is where follow-up messages arrive from).
+ * also names the job and is where follow-up messages arrive from).
  *
  * chris@buildwithportal.com is Chris's one place for managing leads, whatever
  * channel they came in on (website form, QUO text, QUO voicemail, forwarded
@@ -17,18 +17,13 @@
  *     ours), so the line makes clear where the process stands.
  *   - threads under the first email for that lead (Re: + In-Reply-To), so the
  *     whole history of one lead is one Gmail conversation.
- *   - puts the suggested reply behind buttons, NOT in the body. PR #44 (July
- *     2026) removed the draft from the body at Chris's request because Gmail
- *     quoted the whole notification, draft included, back at the customer when
- *     he hit Reply. Since 2026-10-05 every reply button only OPENS a draft
- *     and never sends (Chris asked at the Oct 4 meeting to always see and edit
- *     first). "Reply by email" is a fresh compose to the customer only, with
- *     the draft filled in, BCC'ing the ingest inbox: that BCC is the only way a
+ *   - has reply buttons that open a BLANK reply and never send (Chris,
+ *     2026-10-04 and 2026-10-20: he writes every reply himself).
+ *     "Reply by email" is a fresh compose to the customer only, BCC'ing the ingest inbox: that BCC is the only way a
  *     Gmail-sent reply reaches the system, since Reply-To is the customer and
  *     Gmail's own Reply records nothing (measured 2026-09-17: twelve customer
  *     replies in ten days, zero outbound from a chris@ address). "Reply by
- *     text" opens Messages from Chris's own cell, never the Portal line, with
- *     a text-shaped draft (raw.draft_reply_text when the main draft is email).
+ *     text" opens Messages from Chris's own cell, never the Portal line.
  *
  * Email goes through Resend (RESEND_API_KEY), NOT Web3Forms: Web3Forms rejects
  * server-side API calls on the free tier and flags accounts that try, which
@@ -60,7 +55,6 @@ import {
   validEmail,
   vcardUrl,
 } from "./lead-links";
-import type { DraftResult } from "./draft-reply";
 
 // Where lead notifications go. Env override so QA can redirect without a code change.
 const NOTIFY_TO = process.env.LEAD_NOTIFY_TO || CHRIS_EMAIL;
@@ -107,7 +101,6 @@ export type NotifyKind = "new" | "merged" | "update";
 
 export type NotifyExtras = {
   lead?: LeadRow | null;
-  draft?: DraftResult | null;
   kind?: NotifyKind;
   /** For kind "update": the inbound entries that are new since the last email. */
   entries?: CorrespondenceEntry[];
@@ -117,8 +110,6 @@ export type NotifyExtras = {
   topic?: string;
   /** An older lead that looks like the same person, surfaced with a one-tap merge. */
   duplicate?: DuplicateCandidate | null;
-  /** A text-shaped draft for Reply by text when the main draft is an email. */
-  textDraft?: string | null;
   /** Service-area and scam flags (lib/lead-triage.ts). */
   triage?: { area?: { miles: number; verdict: string; place: string } | null; scam?: { scam: boolean; reasons: string[] } | null } | null;
   now?: Date;
@@ -195,7 +186,7 @@ export function leadWho(lead: LeadRow | null | undefined, payload: LeadPayload):
   return (lead?.email || payload.email || "a new lead").trim();
 }
 
-/** Default topic when the draft did not produce one. */
+/** Default topic when lead-topic did not produce one. */
 export function fallbackTopic(payload: LeadPayload, lead?: LeadRow | null): string {
   // Goes into a mail subject, so control characters and stray whitespace are
   // stripped the way leadWho strips them from the name.
@@ -281,7 +272,7 @@ export function renderLeadEmail(payload: LeadPayload, leadId: string | undefined
   const origin = extras.origin || PROD_ORIGIN;
   const who = leadWho(lead, payload);
   const ch = channelWord(kind === "merged" ? payload.channel : lead?.channel || payload.channel);
-  const topic = (extras.topic || extras.draft?.topic || fallbackTopic(payload, lead)).trim();
+  const topic = (extras.topic || fallbackTopic(payload, lead)).trim();
 
   const email = validEmail(lead?.email || payload.email);
   const phone = lead?.phone || payload.phone || "";
@@ -636,9 +627,9 @@ export async function sendResend(msg: {
 }
 
 /**
- * Email Chris about a lead. `extras` carries the lead row, the draft and the
+ * Email Chris about a lead. `extras` carries the lead row, the topic and the
  * kind of email; the inline fallback in submit-lead passes none of that, and
- * then the lead is read here so the buttons still work (just without a draft).
+ * then the lead is read here so the buttons still work.
  */
 export async function emailChris(payload: LeadPayload, leadId?: string, extras: NotifyExtras = {}): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) return false;
