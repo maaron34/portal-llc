@@ -153,6 +153,8 @@ describe("the whole read", () => {
     expect((await read([{ action: "waiting", next_step: "Waiting on Sam." }], call)).card).toMatchObject({ action: "call_back", next_step: "Date passed: Call Sam Lee Thu Dec 17 at noon." });
     expect((await read([lost], [msg({ at: "2026-09-09T23:00:00Z", body: "need a slab 7 by 6" })])).card).toMatchObject({ action: "reply", suggest_stage: null, next_step: "Wrote Wed Sep 9 and has no answer on record." });
     expect((await read([lost], [msg({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." })])).card).toMatchObject({ action: "schedule", suggest_stage: null, next_step: "The agreed visit has passed with no word since Mon Nov 9." });
+    // A visit still to come is left alone.
+    expect((await read([{ action: "waiting", next_step: "Waiting on Sam." }], [msg({ at: "2026-12-31T20:00:00Z", body: "Confirmed, see you at 10am Saturday." })])).card.next_step).not.toMatch(/passed/);
     expect((await read([lost], [msg({ at: "2026-11-09T14:00:00Z", direction: "out", body: "I sent the brochure." })])).card).toMatchObject({ action: "waiting", next_step: "No word since you wrote Mon Nov 9." });
   });
   it("refuses a second answer with an invented deadline", async () => {
@@ -244,6 +246,6 @@ describe("gaps the review found (2027-01-01)", () => {
     const agreed = m({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." });
     expect(endsOnVisit([agreed])).toBe(true);
     expect(endsOnVisit([m({ body: "Hi Pat, see you then!" })], "Pat")).toBe(false);
-    for (const body of ["Thanks for coming by today. Looking forward to your estimate. See you soon!", "Thanks for meeting today, see you there.", "Here is the quote: $4,000."]) expect(endsOnVisit([agreed, m({ body })]), body).toBe(false);
+    for (const body of ["Thanks for coming by today. Looking forward to your estimate. See you soon!", "Thanks for meeting today, see you there.", "Here is the quote: $4,000.", "See you tomorrow at 10am. Can you send proof of insurance before you come?", "See you then. Please send the contract first."]) expect(endsOnVisit([agreed, m({ body })]), body).toBe(false);
   });
 });

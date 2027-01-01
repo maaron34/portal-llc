@@ -544,10 +544,10 @@ export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "ra
   }
 
   // The visit day passed in silence, so nobody knows how it went: the visit stays the next step.
-  if (!won && lead.stage !== "lost" && lead.stage !== "quoted" && ["waiting", "estimate", "reply", "closed"].includes(card.action) && endsOnVisit(real, partner) && !saidNo(real)) {
+  if (!won && lead.stage !== "lost" && lead.stage !== "quoted" && ["waiting", "estimate", "reply", "closed"].includes(card.action) && endsOnVisit(real, partner) && now.getTime() - new Date((last as CorrespondenceEntry).at).getTime() > 7 * 86_400_000 && !saidNo(real)) {
     return {
       why: `No message says the visit took place: the last one only agrees to it. Do not write that it happened. The action is "schedule", and next_step is "Visit <day and date> at <time>, <address>."`,
-      ok: (again) => again.action === "schedule",
+      ok: (again) => again.action === "schedule" || again.action === "visit_booked",
       fix: { ...base, action: "schedule", next_step: `The agreed visit has passed with no word since ${shortSeattleDay((last as CorrespondenceEntry).at)}.` },
     };
   }

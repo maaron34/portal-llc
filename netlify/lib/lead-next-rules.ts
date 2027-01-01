@@ -260,7 +260,7 @@ export function endsOnVisit(real: CorrespondenceEntry[], partner: string | null 
   // "See you then" to the engineer is the engineer's visit.
   if (last && isToPartner(last.body, partner)) return false;
   const w = last && written(last) ? ownWords(last.body || "").replace(/\s+/g, " ").trim() : "";
-  return w.length > 0 && w.length < 240 && /\bsee you (?:then|there|at|on|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(w) && !/\b(?:thanks|thank you) for (?:coming|meeting|stopping|swinging)|\b(?:good|great|nice) (?:to meet|meeting)\b/i.test(w);
+  return w.length > 0 && w.length < 240 && !/\?|\b(?:please|send|bring|let me know|can you|could you)\b/i.test(w) && /\bsee you (?:then|there|at|on|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(w) && !/\b(?:thanks|thank you) for (?:coming|meeting|stopping|swinging)|\b(?:good|great|nice) (?:to meet|meeting)\b/i.test(w);
 }
 
 /** The step says a permit came through and no message does. */
