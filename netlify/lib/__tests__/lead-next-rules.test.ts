@@ -8,8 +8,9 @@ vi.mock("../portal-self", async (load) => {
   return { ...real, isPartnerEmail: (e: string | null | undefined) => (e || "").trim().toLowerCase() === PARTNER || real.isPartnerEmail(e) };
 });
 
+import type { CorrespondenceEntry } from "../lead-db";
 import { enforceWaiting, readNext, transcript } from "../lead-next";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail } from "../lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail, priceAsked, unsaidPermit } from "../lead-next-rules";
 
 const NOW = new Date("2027-01-01T20:00:00Z");
 type Over = { id?: string; at?: string; direction?: "in" | "out"; type?: string; source?: string; body?: string };
@@ -184,3 +185,40 @@ describe("the whole read", () => {
 });
 
 it("keeps no partner address in this file's fixtures that is real", () => expect(createHash("sha256").update(PARTNER).digest("hex")).not.toMatch(/^7a6aff/));
+
+describe("gaps the review found (2027-01-01)", () => {
+  const m = (over: Partial<CorrespondenceEntry>) => ({ id: String(over.at ?? "x") + (over.direction ?? "in"), at: "2026-12-31T20:00:00Z", direction: "in", type: "email", source: "email", body: "", ...over }) as CorrespondenceEntry;
+  it("does not take a form for the photos it promises", () => {
+    const ask = m({ at: "2026-12-28T20:00:00Z", direction: "out", body: "Please send a few photos." });
+    const pdf = [{ at: Date.parse("2026-12-30T20:00:00Z"), kind: "file" as const, name: "HOA.pdf" }];
+    expect(photosIn([ask, m({ at: "2026-12-30T20:00:00Z", body: "Here is the HOA form. I will send the photos tomorrow." })], pdf)).toBeNull();
+    expect(photosIn([ask, m({ at: "2026-12-30T20:00:00Z", body: "Attached is a pdf with some notes on photos of the site." })], pdf)).not.toBeNull();
+  });
+  it("reads a no as a no, and ordinary job talk as job talk", () => {
+    for (const body of ["We won't proceed with this project.", "We will not be moving forward.", "We hired a contractor last week.", "We found someone else.", "We went with another company.", "We need to cancel the project.", "I'm going to pass on this.", "We don't need the work done anymore.", "We chose a different contractor."]) expect(saidNo([m({ body })]), body).toBe(true);
+    for (const body of ["We found a crack in the retaining wall. Can you come look?", "We need to cancel Friday's visit. Can you come Monday instead?", "Let's go with a broom finish.", "We picked a color.", "I'll pass this along to my wife.", "We don't want it to crack.", "We can't move forward until the survey is done.", "I found your company on Google.", "We don't need a permit."]) expect(saidNo([m({ body })]), body).toBe(false);
+    expect(saidNo([m({ direction: "out", body: "I won't be able to make it Friday." })])).toBe(false);
+  });
+  it("leaves an offered call with the customer until they answer", () => {
+    expect(promisedCall([m({ direction: "out", body: "I can call you tomorrow. What time works?" })])).toBeNull();
+    expect(promisedCall([m({ direction: "out", body: "I'll call you at noon today - thanks Chris" })])).not.toBeNull();
+  });
+  it("sees the request in a short thank-you", () => {
+    expect(signedOff([m({ body: "Please send the estimate. Thanks!" })])).toBe(false);
+    expect(signedOff([m({ body: "Appreciate the input! Cheers" })])).toBe(true);
+  });
+  it("finds a new price request nobody answered", () => {
+    const quote = m({ at: "2026-12-04T20:00:00Z", direction: "out", body: "The stairs are $9,000." });
+    const more = m({ at: "2026-12-15T20:00:00Z", body: "We have a new project. She is interested in 3 separate concrete estimates." });
+    expect(priceAsked([quote, more], null)?.at).toBe("2026-12-15T20:00:00Z");
+    expect(priceAsked([quote, more, m({ at: "2026-12-16T20:00:00Z", direction: "out", body: "Will do." })], null)).toBeNull();
+    expect(priceAsked([quote, m({ at: "2026-12-15T20:00:00Z", body: "Thanks for the estimate. We will let you know." })], null)).toBeNull();
+    expect(priceAsked([m({ body: "Hi Pat, I would like an estimate for the drawings." })], "Pat")).toBeNull();
+  });
+  it("does not accept a permit nobody said was approved", () => {
+    expect(unsaidPermit("Permit approved. Confirm the work date.", [m({ body: "Could you sign this so I can continue processing the permit?" })])).toBe(true);
+    expect(unsaidPermit("Permit approved. Confirm the work date.", [m({ body: "Good news, the permit was issued today." })])).toBe(false);
+    expect(unsaidPermit("Apply for the permit.", [])).toBe(false);
+  });
+});
+

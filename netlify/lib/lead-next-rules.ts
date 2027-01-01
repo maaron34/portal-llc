@@ -78,6 +78,9 @@ const PHOTO = /\b(photos?|pictures?|pics?|images?)\b/i;
 const ASKS_PHOTO = /\b(send|share|text|email|provide|forward|attach|get|see|need|have|sending|sharing)\b[^.!?]{0,90}\b(photos?|pictures?|pics?|images?)\b/i;
 // A later ask for others: "a few more photos", "a photo of the gate", "close-ups".
 const OTHER_PHOTOS = /\b(more|another|additional|other|different|extra|also|close-?ups?|overview|overall|of (the|your|that|this|each))\b/i;
+// "I will send the photos tomorrow" beside a form does not make the form a photo.
+const LATER = /\b(?:will|i['\u2019]?ll|we['\u2019]?ll|going to|later|tomorrow|soon|separate(?:ly)?|when i|once i)\b/i;
+const bringsPhotos = (e: CorrespondenceEntry) => sentences(ownWords(e.body || "")).some((s) => PHOTO.test(s) && !LATER.test(s));
 const asksPhotos = (e: CorrespondenceEntry) => sentences(ownWords(e.body || "")).filter((s) => ASKS_PHOTO.test(s));
 
 /**
@@ -89,7 +92,7 @@ export function photosIn(real: CorrespondenceEntry[], list: Arrival[]): { at: nu
   const ask = real.find((e) => written(e) && asksPhotos(e).length);
   if (!ask) return null;
   const since = time(ask.at) + 2 * 60_000;
-  const got = list.filter((a) => a.at > since && (a.kind === "photo" || real.some((e) => e.direction === "in" && Math.abs(time(e.at) - a.at) < 2 * 86_400_000 && PHOTO.test(ownWords(e.body || "")))));
+  const got = list.filter((a) => a.at > since && (a.kind === "photo" || real.some((e) => e.direction === "in" && Math.abs(time(e.at) - a.at) < 2 * 86_400_000 && bringsPhotos(e))));
   const last = got.at(-1);
   if (!last) return null;
   for (const e of real) {
@@ -162,6 +165,8 @@ const CALL = /\b(?:i['\u2019]?ll|i will|i['\u2019]?m going to|i can|we['\u2019]l
 // "Send a time and I'll call you" waits on the customer.
 const DEPENDS = /\b(if|once|when|after|as soon as|unless|let me know|send me|what time)\b/i;
 
+const ASKS_WHEN = /\b(?:what|which) (?:time|day)|\bwhen (?:are|is|would|works)\b|\b(?:does|do|would) (?:that|this|any|either)\b[^.!?]{0,30}\bwork\b|\blet me know (?:what|when|which|a (?:good )?time|if (?:that|this))/i;
+
 /** Chris's newest written message promises a call and no call is on record since. */
 export function promisedCall(real: CorrespondenceEntry[]): { words: string; at: string } | null {
   const i = real.map((e) => e.direction).lastIndexOf("out");
@@ -170,54 +175,84 @@ export function promisedCall(real: CorrespondenceEntry[]): { words: string; at: 
   const words = ownWords(last.body || "");
   // Portal's missed-call text, saved before automatic texts were labelled.
   if (/sorry i missed your call/i.test(words)) return null;
-  const s = sentences(words).find((x) => CALL.test(x) && !DEPENDS.test(x));
+  const all = sentences(words);
+  const at = all.findIndex((x) => CALL.test(x) && !DEPENDS.test(x));
+  // "I can call you tomorrow. What time works?" waits on the customer too.
+  if (all.slice(at + 1).some((x) => ASKS_WHEN.test(x))) return null;
+  const s = all[at];
   return s ? { words: s.slice(0, 160), at: last.at } : null;
 }
 
 // ------------------------------------------------------------------ lost
 
+const OTHER_CREW = "(?:someone|somebody|(?:(?:a|an|another|other|different)\\s+)(?:\\w+\\s+){0,2}(?:contractor|company|crew|builder|mason|vendor|bid|bidder|quote))";
 const CUSTOMER_NO = new RegExp(
   [
-    "\\bnot (?:going to |be |gonna )?(?:proceed|mov(?:e|ing) forward|go(?:ing)? (?:forward|ahead)|interested)",
-    "\\bwon['\u2019]?t be (?:proceeding|moving|going|needing)",
-    "\\b(?:found|hired|chose|chosen|selected|picked) (?:a|an|another|someone|somebody|other|different)\\b",
-    "\\b(?:went|going|gone|go|decided to go) with (?:a|an|another|someone|other|different)\\b",
-    "\\bdifferent (?:direction|contractor|company)\\b",
+    "(?:\\bnot|\\bwon['\u2019]?t|\\baren['\u2019]?t|\\bisn['\u2019]?t) (?:going to |gonna |planning to |be )*(?:proceed(?:ing)?|mov(?:e|ing) forward|go(?:ing)? (?:forward|ahead)|pursu(?:e|ing)|need(?:ing)? you)\\b",
+    "\\bnot interested\\b",
+    `\\b(?:found|hired|chose|chosen|selected|picked|went with|going with|gone with|go with) ${OTHER_CREW}\\b`,
+    "\\bdifferent direction\\b",
     "\\bdecided (?:not to|against)\\b",
     "\\bno longer (?:need|looking|interested|want|require|planning)",
-    "\\b(?:withdraw(?:ing|n)?|cancel(?:l?ed|l?ing)?)\\b",
-    "\\b(?:going to|gonna|have to|we['\u2019]?ll|i['\u2019]?ll|will) pass\\b",
+    "\\bwithdraw(?:ing|n)?\\b",
+    "\\bcancel(?:l?ed|l?ing)?\\b(?![^.!?]*\\b(?:visit|appointment|meeting|call|walk-?through|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b)",
+    "\\b(?:going to|gonna|have to|we['\u2019]?ll|i['\u2019]?ll|will) pass\\b(?! (?:this|it|that|them|your|the|along))",
     "\\b(?:out of|over|above|beyond|outside) (?:of )?(?:my|our|the)? ?budget\\b",
     "\\b(?:cost prohibitive|too expensive|can['\u2019]?t afford|not in (?:my|our|the) budget)\\b",
     "\\bkeep you in mind\\b",
-    "\\b(?:don['\u2019]?t|do not) (?:need|want) (?:the|this|it|you|a|any)\\b",
+    "\\b(?:don['\u2019]?t|do not) (?:need|want) (?:you\\b|your\\b|an? (?:estimate|quote)|(?:the|this) (?:work|job|project|estimate|quote)|(?:it|this) (?:done|anymore|any more))",
     "\\bno,? thank",
   ].join("|"),
   "i"
 );
+// "We can't move forward until the survey is done" is a wait, and a question is an opening.
+const NOT_A_NO = /\b(?:until|unless|before)\b|\?$/i;
 const CHRIS_NO = new RegExp(
   [
     "\\b(?:don['\u2019]?t|do not|only) (?:do|serve|service|work|take|offer)\\b",
     "\\boutside (?:of )?(?:the|our|my)\\b[^.!?]{0,30}\\b(?:area|scope)\\b",
     "\\bnot (?:a|the) (?:good|right|great|best)?\\s*(?:fit|crew|company|contractor)\\b",
-    "\\b(?:not|won['\u2019]?t|unable|can['\u2019]?t|cannot|can not)\\b[^.!?]{0,25}\\b(?:able to|take (?:on|this)|help (?:with|you)|bid|do this)\\b",
+    "\\b(?:not|won['\u2019]?t|unable|can['\u2019]?t|cannot|can not)\\b[^.!?]{0,25}\\b(?:able to (?:help|take|do|bid|provide|offer)|take (?:on|this)|help (?:with|you)|bid|do this (?:job|project|work|one))\\b",
     "\\b(?:have to|going to|need to|will|must) (?:pass|decline)\\b",
     // Sent on to somebody else: "a structural engineer who would be a great fit for this job".
-    "\\bwould be a (?:good|great|better) fit for (?:this|your|the)\\b",
+    "\\b(?:who|he|she|they|engineer|contractor|company) would be a (?:good|great|better) fit for (?:this|your|the)\\b",
   ].join("|"),
   "i"
 );
 
 /** Someone said no in so many words: the customer turned the job down, or Chris did. */
 export function saidNo(real: CorrespondenceEntry[]): boolean {
-  return real.some((e) => written(e) && (e.direction === "in" ? CUSTOMER_NO : CHRIS_NO).test(ownWords(e.body || "").replace(/\s+/g, " ")));
+  return real.some((e) => {
+    if (!written(e)) return false;
+    const all = sentences(ownWords(e.body || "").replace(/\s+/g, " "));
+    return all.some((s) => (e.direction === "in" ? CUSTOMER_NO.test(s) && !NOT_A_NO.test(s) : CHRIS_NO.test(s)));
+  });
 }
 
 /** The customer ended it politely ("Appreciate the input! Cheers") or with a threat: nothing to answer, but not a no. */
 export function signedOff(real: CorrespondenceEntry[]): boolean {
   const last = real.at(-1);
   const w = last && last.direction === "in" && written(last) ? ownWords(last.body || "").trim() : "";
-  return Boolean(w) && w.length < 160 && !w.includes("?") && /\b(thanks|thank you|cheers|appreciate|lawyers?|attorneys?)\b/i.test(w);
+  if (/\b(lawyers?|attorneys?)\b/i.test(w)) return w.length < 160;
+  if (/\b(?:please|send (?:me|us|over|the)|(?:can|could|would) you|call (?:me|us)|waiting (?:for|on))\b/i.test(w)) return false;
+  return Boolean(w) && w.length < 160 && !w.includes("?") && /\b(thanks|thank you|cheers|appreciate)\b/i.test(w);
+}
+
+// ------------------------------------------------- asked, and not answered
+
+const WANTS_PRICE = /\b(?:interested in|looking for|looking to get|need|want|would (?:like|love)|can you|could you|can we|please|provide|send)\b[^.!?]{0,80}\b(?:estimates?|quotes?|pricing|bids?)\b/i;
+
+/** The newest message asks for a price and Chris has not written or called since. */
+export function priceAsked(real: CorrespondenceEntry[], partner: string | null): CorrespondenceEntry | null {
+  const last = real.at(-1);
+  if (!last || last.direction !== "in" || !written(last) || isToPartner(last.body, partner)) return null;
+  return sentences(ownWords(last.body || "").replace(/\s+/g, " ")).some((s) => WANTS_PRICE.test(s)) ? last : null;
+}
+
+/** The step says a permit came through and no message does. */
+export function unsaidPermit(step: string, real: CorrespondenceEntry[]): boolean {
+  const through = /\bpermits?\b[^.;]{0,25}\b(?:approved|issued|granted|in hand)\b|\b(?:approved|issued|granted)\b[^.;]{0,15}\bpermits?\b/i;
+  return through.test(step) && !real.some((e) => through.test(ownWords(e.body || "").replace(/\s+/g, " ")));
 }
 
 /** Every month-and-day in a text, one way: "September 18", "Sep 18" and "9/18" are all "sep 18". */

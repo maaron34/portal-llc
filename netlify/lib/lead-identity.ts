@@ -264,7 +264,9 @@ export function findMatch(lead: MatchRow, rows: MatchRow[], typedPhones: string[
   // A lead that is really Chris (a forward from his own address) matches nothing,
   // and Portal's own phone, email and name never link two customers.
   if (isPortalLead(lead)) return null;
-  const listed = leadByExtraContact(rows.map((r) => ({ ...r, raw: r.raw ?? null, row: r })), phone, email)?.row;
+  // A lead of their own wins over being listed on someone else's.
+  const owned = rows.some((r) => !isPortalLead(r) && ((phone && digits10(r.phone) === phone) || (email && (validEmail(r.email) || "").toLowerCase() === email)));
+  const listed = owned ? undefined : leadByExtraContact(rows.map((r) => ({ ...r, raw: r.raw ?? null, row: r })), phone, email)?.row;
 
   for (const r of rows) {
     if (isPortalLead(r)) continue;

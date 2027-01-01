@@ -22,6 +22,8 @@ describe("a lead's other saved contacts", () => {
   it("join a split record on its own", () => {
     const split = row({ id: "z", name: "Bo Lee", phone: null, email: "bo@x.test", raw: {} });
     expect(findMatch(split, [row({})])).toMatchObject({ verdict: "sure", other: { id: "a" }, reason: "saved as another contact on this lead" });
+    // Bo has a lead too: that one, not the older one that only lists Bo.
+    expect(findMatch(split, [row({}), row({ id: "own", name: "B Lee", phone: null, email: "bo@x.test", created_at: "2026-12-01", raw: {} })])?.other.id).toBe("own");
     expect(findMatch({ ...split, name: "Cy Ott", email: "cy@x.test" }, [row({})])).toBeNull();
   });
 });

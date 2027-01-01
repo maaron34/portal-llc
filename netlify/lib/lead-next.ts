@@ -14,7 +14,7 @@
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
 import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, withoutPartnerMail, type Arrival } from "./lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, priceAsked, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, unsaidPermit, withoutPartnerMail, type Arrival } from "./lead-next-rules";
 import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
@@ -502,7 +502,7 @@ const WON = ["signed", "deposit_paid", "booked", "completed"];
  * An answer that breaks a rule the thread settles: what to tell the model when it
  * is asked again, whether its second answer will do, and the card to use if not.
  */
-export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "raw">, entries: CorrespondenceEntry[], got: Arrival[], now = new Date()): { why: string; ok: (again: Card) => boolean; fix: Card } | null {
+export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "raw">, entries: CorrespondenceEntry[], got: Arrival[], now = new Date(), partner: string | null = null): { why: string; ok: (again: Card) => boolean; fix: Card } | null {
   const real = realEntries(entries);
   const last = real.at(-1);
   const first = (lead.name || "").trim().split(/\s+/)[0];
@@ -527,9 +527,28 @@ export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "ra
   const photos = photosIn(real, got);
   if (photos && card.action === "waiting" && (/\b(photo|picture|pic|image)s?\b/i.test(card.next_step) || askedAgain(real, got))) {
     return {
-      why: `The photos are not missing: the customer's ${photos.what} arrived ${shortSeattleDay(photos.at)} and Chris has not answered about them. This is not waiting on the customer. The action is "estimate" if they want a price, else "reply". next_step says the photos are in and what Chris owes, with the job.`,
+      why: `The photos are not missing: the customer's ${photos.what} arrived ${shortSeattleDay(photos.at)} and Chris has not answered about them. This is not waiting on the customer. The action is "estimate" if they want a price, else "reply". next_step says the photos are in and what Chris owes, with the job. Do not add a visit nobody asked for.`,
       ok: (again) => again.action === "estimate" || again.action === "reply",
       fix: { ...base, action: "estimate", next_step: clip(`Photos are in (${shortSeattleDay(photos.at)}). Send ${who} a price.`) },
+    };
+  }
+
+  // A new price request on a lead that already has a price: the card kept waiting on the old one.
+  const asked = card.action === "waiting" && !won ? priceAsked(real, partner) : null;
+  if (asked) {
+    return {
+      why: `The newest message (${shortSeattleDay(asked.at)}) asks for a price and Chris has not answered it, so this is not waiting on the customer. The action is "estimate", or "reply" if Chris needs something first. next_step names the job that newest message asks about.`,
+      ok: (again) => again.action === "estimate" || again.action === "reply" || again.action === "schedule",
+      fix: { ...base, action: "estimate", next_step: `Asked for a price ${shortSeattleDay(asked.at)}. No answer on record.` },
+    };
+  }
+
+  // Work cannot be dated on a permit nobody said came through.
+  if (unsaidPermit(card.next_step, real)) {
+    return {
+      why: `No message says a permit was approved or issued. Do not write that it was. Say what the newest messages show is left to do for the permit.`,
+      ok: (again) => again.action !== "closed",
+      fix: { ...card, visit_at: null, next_step: "Check where the permit stands, then set the work day." },
     };
   }
 
@@ -626,11 +645,11 @@ export async function readNext(
   const answer = await ask([]);
   if (answer === FAILED) return FAILED;
   let card = answer.card;
-  const no = objection(card, lead, entries, got, now);
+  const no = objection(card, lead, entries, got, now, partner);
   if (no) {
     // One more try with the reason, so the card keeps the job's details; the plain card when that fails too.
     const again = no.why ? await ask([{ role: "assistant", content: answer.said }, { role: "user", content: `${no.why}\nReply with the JSON only.` }]) : FAILED;
-    card = again !== FAILED && no.ok(again.card) && !unsaidDate(again.card.next_step, text) && !objection(again.card, lead, entries, got, now) ? again.card : no.fix;
+    card = again !== FAILED && no.ok(again.card) && !unsaidDate(again.card.next_step, text) && !objection(again.card, lead, entries, got, now, partner) ? again.card : no.fix;
   }
   return { ...card, next_step: clip(markPassed(datedWords(card.next_step, entries, now), card.action, now)), ...stamp };
 }
