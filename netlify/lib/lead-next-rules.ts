@@ -250,10 +250,17 @@ export function priceAsked(real: CorrespondenceEntry[], partner: string | null):
   return sentences(ownWords(last.body || "").replace(/\s+/g, " ")).some((s) => WANTS_PRICE.test(s) && !/\b(?:not|no longer|no need)\b|n['\u2019]t\b/i.test(s)) ? last : null;
 }
 
-/** The step says a visit took place, but the last word on record only agrees to it. */
-export function unprovenVisit(step: string, real: CorrespondenceEntry[]): boolean {
+/**
+ * The last word on record only agrees to meet ("Confirmed, see you then"). Nothing
+ * since says the visit happened, so the visit is still the open item. One lead read
+ * "lost", "visited" and "follow up with an estimate" on three tries (2027-01-01).
+ */
+export function endsOnVisit(real: CorrespondenceEntry[], partner: string | null = null): boolean {
   const last = real.at(-1);
-  return Boolean(last && written(last)) && /\bvisited\b|\bvisit (?:was )?(?:done|completed?|happened|took place)\b|\bafter (?:the|your) (?:site )?visit\b/i.test(step) && /\bsee you\b/i.test(ownWords(last?.body || ""));
+  // "See you then" to the engineer is the engineer's visit.
+  if (last && isToPartner(last.body, partner)) return false;
+  const w = last && written(last) ? ownWords(last.body || "").replace(/\s+/g, " ").trim() : "";
+  return w.length > 0 && w.length < 240 && /\bsee you (?:then|there|at|on|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(w) && !/\b(?:thanks|thank you) for (?:coming|meeting|stopping|swinging)|\b(?:good|great|nice) (?:to meet|meeting)\b/i.test(w);
 }
 
 /** The step says a permit came through and no message does. */

@@ -10,7 +10,7 @@ vi.mock("../portal-self", async (load) => {
 
 import type { CorrespondenceEntry } from "../lead-db";
 import { enforceWaiting, readNext, transcript } from "../lead-next";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail, priceAsked, unsaidPermit, unprovenVisit } from "../lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, promisedCall, saidNo, saidToPartner, signedOff, unanswered, unsaidDate, withoutPartnerMail, priceAsked, unsaidPermit, endsOnVisit } from "../lead-next-rules";
 
 const NOW = new Date("2027-01-01T20:00:00Z");
 type Over = { id?: string; at?: string; direction?: "in" | "out"; type?: string; source?: string; body?: string };
@@ -152,7 +152,8 @@ describe("the whole read", () => {
   it("falls back to a plain card when the second answer is no better", async () => {
     expect((await read([{ action: "waiting", next_step: "Waiting on Sam." }], call)).card).toMatchObject({ action: "call_back", next_step: "Date passed: Call Sam Lee Thu Dec 17 at noon." });
     expect((await read([lost], [msg({ at: "2026-09-09T23:00:00Z", body: "need a slab 7 by 6" })])).card).toMatchObject({ action: "reply", suggest_stage: null, next_step: "Wrote Wed Sep 9 and has no answer on record." });
-    expect((await read([lost], [msg({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." })])).card).toMatchObject({ action: "waiting", suggest_stage: null });
+    expect((await read([lost], [msg({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." })])).card).toMatchObject({ action: "schedule", suggest_stage: null, next_step: "The agreed visit has passed with no word since Mon Nov 9." });
+    expect((await read([lost], [msg({ at: "2026-11-09T14:00:00Z", direction: "out", body: "I sent the brochure." })])).card).toMatchObject({ action: "waiting", next_step: "No word since you wrote Mon Nov 9." });
   });
   it("refuses a second answer with an invented deadline", async () => {
     expect((await read([lost, { action: "reply", next_step: "Answer Sam by Jan 4." }], [msg({ at: "2026-09-15T23:00:00Z", body: "Please respond by Friday, September 18." })])).card.next_step).toBe("Wrote Tue Sep 15 and has no answer on record.");
@@ -239,10 +240,10 @@ describe("gaps the review found (2027-01-01)", () => {
     const call = m({ at: "2026-12-30T20:00:00Z", direction: "out", body: "I'll call you tomorrow at noon." });
     for (const body of ["Tomorrow won't work. I'll let you know when I'm free.", "Can we do another day?"]) expect(promisedCall([call, m({ body })]), body).toBeNull();
   });
-  it("does not say a visit happened when the last word was 'see you then'", () => {
+  it("keeps an agreed visit open when nothing was said after it", async () => {
     const agreed = m({ at: "2026-11-09T14:00:00Z", direction: "out", body: "Confirmed, see you then." });
-    expect(unprovenVisit("Visited Tue Nov 10 at noon. Send estimate for the stoop.", [agreed])).toBe(true);
-    expect(unprovenVisit("Visited Tue Nov 10 at noon. Send estimate for the stoop.", [agreed, m({ at: "2026-11-11T14:00:00Z", body: "Thanks for coming by." })])).toBe(false);
-    expect(unprovenVisit("Visit Tue Nov 10 at noon, 1 Main St.", [agreed])).toBe(false);
+    expect(endsOnVisit([agreed])).toBe(true);
+    expect(endsOnVisit([m({ body: "Hi Pat, see you then!" })], "Pat")).toBe(false);
+    for (const body of ["Thanks for coming by today. Looking forward to your estimate. See you soon!", "Thanks for meeting today, see you there.", "Here is the quote: $4,000."]) expect(endsOnVisit([agreed, m({ body })]), body).toBe(false);
   });
 });

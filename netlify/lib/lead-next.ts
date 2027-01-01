@@ -14,7 +14,7 @@
 
 import type { CorrespondenceEntry, LeadRow } from "./lead-db";
 import { billKind, enforceMoney, enforceNoRecord, moneyLine, moneyPrint, unsigned } from "./lead-money";
-import { arrivals, arrivalsLine, askedAgain, isToPartner, partnerName, photosIn, priceAsked, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, unprovenVisit, unsaidPermit, withoutPartnerMail, type Arrival } from "./lead-next-rules";
+import { arrivals, arrivalsLine, askedAgain, endsOnVisit, isToPartner, partnerName, photosIn, priceAsked, promisedCall, saidNo, saidToPartner, shortSeattleDay, signedOff, unanswered, unsaidDate, unsaidPermit, withoutPartnerMail, type Arrival } from "./lead-next-rules";
 import { isPartnerEmail, isPartnerToCustomer } from "./portal-self";
 import { ownWords, seattleOffsetMinutes } from "./quote-extract";
 
@@ -543,8 +543,8 @@ export function objection(card: Card, lead: Pick<LeadRow, "stage" | "name" | "ra
     };
   }
 
-  // The visit day passed in silence: the card said "Visited" on one read and "lost" on the next.
-  if (unprovenVisit(card.next_step, real) && !won) {
+  // The visit day passed in silence, so nobody knows how it went: the visit stays the next step.
+  if (!won && lead.stage !== "lost" && lead.stage !== "quoted" && ["waiting", "estimate", "reply", "closed"].includes(card.action) && endsOnVisit(real, partner) && !saidNo(real)) {
     return {
       why: `No message says the visit took place: the last one only agrees to it. Do not write that it happened. The action is "schedule", and next_step is "Visit <day and date> at <time>, <address>."`,
       ok: (again) => again.action === "schedule",
